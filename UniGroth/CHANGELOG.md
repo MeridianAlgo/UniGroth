@@ -2,12 +2,13 @@
 
 ## Unreleased
 
+- **Auth circuit (breaking)** — `mimc_hash` adds its inputs to the output. Without that the rounds could be run backwards from any output, giving preimages and collisions when both inputs are free. `AuthCircuit` fixes one input and was not exploitable, but it uses the same hash, so every auth key, commitment and nullifier changes: rerun `auth_setup` and re-register commitments. The circuit also needs 2 constraints per round instead of 3.
 - **arkworks 0.6 from crates.io (breaking)** — replaces unpinned git dependencies, which left new users with a mix of arkworks versions that could not build. `config::ARKWORKS_ALGEBRA_REV` is removed; generated WASM verifier crates use the 0.6 releases. Requires Rust 1.88.
 - **Batch proving (breaking)** — `batch_prove` loses its `BatchConfig` argument and the type is removed; both of its fields were ignored. Limit threads with `rayon::ThreadPool::install`.
 - **Features (breaking)** — removed `universal`, `sap`, `gpu` and `wasm`, which enabled nothing.
 - **Circuit builder** — `CircuitStats::total_constraints` counts every emitted constraint, not only additions and multiplications.
 - **`no_std`** — `batch` imports `String` and `format!` from `ark_std`.
-- **Docs** — `mimc_hash` is documented as unsafe for hashing two free inputs. Post-quantum doc and roadmap rewritten to match the code. Benchmarks lead with CI numbers.
+- **Docs** — Post-quantum doc and roadmap rewritten to match the code. Benchmarks lead with CI numbers.
 - **CI** — builds and runs the README example as a new project; tests `r1cs` and `serde`; checks the binaries, `no_std` and the WASM target. Dependabot config moved to where GitHub reads it.
 - **Dependencies** — `rand` 0.8.8, `crossbeam-epoch` 0.9.21, `circomlibjs` 0.2.0 (security advisories).
 - **Licensing** — added the missing MIT license file.

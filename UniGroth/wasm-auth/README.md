@@ -20,7 +20,7 @@ I know a secret `s` such that
 # from the UniGroth/ workspace root
 cargo run --release --features auth-bin --bin auth_setup -- --out keys/
 # writes:
-#   keys/pk.bin  (≈ 376 KB)  — proving key, ship to the browser
+#   keys/pk.bin  (≈ 270 KB)  — proving key, ship to the browser
 #   keys/vk.bin  (≈ 360 B)   — verifying key, ship to the server
 ```
 

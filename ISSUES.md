@@ -7,7 +7,7 @@ From a review of v0.9.0 on 2026-12-27. Within each table, order is rough priorit
 | # | Issue | Fix | Status |
 |---|---|---|---|
 | H1 | **The README install snippet probably does not build.** arkworks comes from unpinned git links; upstream is now 0.6.0. A fresh consumer resolves a mix of 0.5 and 0.6 with up to three copies of `ark-ff`, because `Cargo.lock` and `[patch]` do not reach dependents. | Move to the 0.6 crates.io releases, delete `[patch]`, set `rust-version`, build a fresh consumer in CI | Done, needs CI |
-| H2 | **`mimc_hash` is not collision-resistant for two free inputs.** It has no feed-forward, so the rounds run backwards from any output. `AuthCircuit` is not affected: it fixes the second input. | Add the inputs to the output, in the function and the circuit. Breaks auth keys, commitments and nullifiers | Open; warning added to the docs |
+| H2 | **`mimc_hash` is not collision-resistant for two free inputs.** It has no feed-forward, so the rounds run backwards from any output. `AuthCircuit` is not affected: it fixes the second input. | Add the inputs to the output, in the function and the circuit. Breaks auth keys, commitments and nullifiers | Done, needs CI |
 | H3 | **Private vulnerability reporting is off**, though the README tells people to use it. | GitHub → Settings → Security | Open; needs the owner |
 | H4 | No MIT license file; GitHub detects no license; `verifier.sol` is GPL-3.0 and `package.json` said ISC. | Add the files, state the exception | Done |
 
@@ -42,5 +42,5 @@ From a review of v0.9.0 on 2026-12-27. Within each table, order is rough priorit
 | L8 | `circomlibjs` 0.1.7 brought 16 npm advisories. | Update to 0.2.0 | Done |
 | L9 | The phrase demo's secret was larger than the field. | Reduce it; the public hash is unchanged | Done |
 | L10 | `wasm-auth` had a build profile and lockfile that cargo ignores. | Remove both | Done |
-| L11 | `auth.rs` said 2 constraints per MiMC round; it emits 3. | Correct the docs. Saving the third is possible but changes the keys, so do it with H2 | Docs done |
+| L11 | `auth.rs` said 2 constraints per MiMC round; it emits 3. | Drop the third, together with H2 | Done, needs CI |
 | L12 | `CONTRIBUTING.md` described the arkworks repository. | Rewrite | Done |
