@@ -40,8 +40,6 @@ pub const DOMAIN_IPA: &[u8] = b"unigroth-ipa-v2";
 pub const DOMAIN_LOOKUP: &[u8] = b"unigroth-lookup-v1";
 /// Domain tag for the Lasso transcript.
 pub const DOMAIN_LASSO: &[u8] = b"lasso-v2";
-/// Domain tag for recursive-chain entries.
-pub const DOMAIN_RECURSION_CHAIN: &[u8] = b"UniGroth-Proof-Commit-v2";
 
 /// Public-input count at which the verifier switches from direct scalar
 /// multiplication to a Pippenger MSM for the input term.

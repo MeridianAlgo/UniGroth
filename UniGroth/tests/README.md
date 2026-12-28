@@ -23,7 +23,7 @@ Exercises the full UniGroth feature set in a single pipeline:
 - Folding/IVC step execution
 - VK compression and streaming prover
 
-### `full_pipeline_test.rs` — Module Integration (6 tests)
+### `full_pipeline_test.rs` — Module Integration (experimental ones are in `experimental.rs`)
 
 One test per major UniGroth subsystem:
 
@@ -34,9 +34,8 @@ One test per major UniGroth subsystem:
 | `test_folding_ivc_pipeline` | ProtoStar folding, cross-terms, IVC accumulation |
 | `test_plonkish_full_pipeline` | Custom gates, lookup tables, Plonkish→R1CS conversion |
 | `test_optimization_pipeline` | 4-FFT, CSR sparse QAP, parallel MSM, VK compression |
-| `test_pq_inner_full_pipeline` | Binius, Plonky3, Hybrid prove+verify+aggregate |
 
-### `groth16_comparison.rs` — Head-to-Head vs ark-groth16 (11 tests)
+### `groth16_comparison.rs` — Head-to-Head vs ark-groth16
 
 Systematic comparison demonstrating UniGroth's superiority:
 
@@ -50,14 +49,13 @@ Systematic comparison demonstrating UniGroth's superiority:
 | `compare_folding_ivc_unigroth_exclusive` | Folding/IVC unavailable in ark-groth16 |
 | `compare_aggregation_unigroth_exclusive` | Proof aggregation unavailable in ark-groth16 |
 | `compare_plonkish_unigroth_exclusive` | Plonkish arithmetization unavailable in ark-groth16 |
-| `compare_pq_path_unigroth_exclusive` | PQ inner provers unavailable in ark-groth16 |
 | `compare_public_input_pok_unigroth_exclusive` | Public input PoK unavailable in ark-groth16 |
 | `compare_feature_matrix_summary` | Full feature matrix summary assertion |
 
 ## Running Tests
 
 ```bash
-# All 156 tests
+# All tests
 cargo test
 
 # Integration only
@@ -70,14 +68,4 @@ cargo test --test groth16_comparison
 cargo test -- --nocapture
 ```
 
-## Test Results
-
-```
-test result: ok. 137 passed; 0 failed  (unit tests)
-test result: ok.   6 passed; 0 failed  (full_pipeline_test)
-test result: ok.  11 passed; 0 failed  (groth16_comparison)
-test result: ok.   1 passed; 0 failed  (mimc)
-test result: ok.   1 passed; 0 failed  (phrase_test)
-────────────────────────────────────────
-Total:            156 passed; 0 failed
-```
+CI reports the current test counts.

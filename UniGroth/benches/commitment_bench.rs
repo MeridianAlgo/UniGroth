@@ -103,24 +103,12 @@ fn bench_ipa() {
     }
 }
 
-fn bench_scheme_comparison() {
-    println!("\n  S 3  PROOF SIZE COMPARISON AT DEGREE 256");
-    sep();
-    use unigroth::transparent::TransparentProofSize;
-    let sizes = TransparentProofSize::compare_schemes(256, 128);
-    println!("  KZG:                                    48 B (single G1 point)");
-    for (name, bytes) in &sizes {
-        println!("  {:<40} {:>6} B", name, bytes);
-    }
-}
-
 fn main() {
     println!("\n============================================================");
     println!("  UniGroth Commitment Scheme Benchmarks");
     println!("============================================================");
     bench_fri();
     bench_ipa();
-    bench_scheme_comparison();
     println!("\n============================================================");
     println!("  Done.");
     println!("============================================================\n");

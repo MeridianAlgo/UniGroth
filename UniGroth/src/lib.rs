@@ -20,11 +20,10 @@
 //!
 //! ## Experimental modules
 //!
-//! Folding, FRI/IPA commitments, the "post-quantum" inner provers, recursion,
-//! MPC, lookups, Plonkish gates, zkVM and the prover-optimization experiments
-//! are behind the `experimental` feature. Several are scaffolds with known
-//! soundness gaps (some are forgeable); each module documents its limits. Do
-//! not use them for anything that needs security.
+//! Folding, FRI/IPA commitments, MPC, lookups, Plonkish gates, zkVM and the
+//! prover-optimization experiments are behind the `experimental` feature.
+//! Several are scaffolds with known soundness gaps; each module documents its
+//! limits. Do not use them for anything that needs security.
 //!
 //! ## Example
 //!
@@ -151,10 +150,6 @@ pub mod folding;
 #[cfg(feature = "experimental")]
 pub mod gates;
 
-/// Experimental: gadget descriptions (ECDSA, EdDSA, Merkle, ...).
-#[cfg(feature = "experimental")]
-pub mod gadgets;
-
 /// Experimental: Lasso-style sumcheck lookups (verifier sees all queries).
 #[cfg(feature = "experimental")]
 pub mod lasso;
@@ -175,25 +170,9 @@ pub mod optimizations;
 #[cfg(feature = "experimental")]
 pub mod plonkish;
 
-/// Experimental: hash-based "inner prover" stubs. **Forgeable; not post-quantum.**
-#[cfg(feature = "experimental")]
-pub mod pq_inner;
-
-/// Experimental: hash-linked proof log. Does not verify inner proofs.
-#[cfg(feature = "experimental")]
-pub mod recursion;
-
-/// Experimental: SAP naming wrapper; delegates to the QAP reduction.
-#[cfg(feature = "experimental")]
-pub mod sap;
-
 /// Experimental: streaming MSM and memory estimates.
 #[cfg(feature = "experimental")]
 pub mod streaming;
-
-/// Experimental: setup-mode descriptions; no transparent setup is implemented.
-#[cfg(feature = "experimental")]
-pub mod transparent;
 
 /// Experimental: RISC-V trace-to-constraint scaffolding.
 #[cfg(feature = "experimental")]

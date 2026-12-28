@@ -131,12 +131,6 @@ path = "benches/commitment_bench.rs"
 harness = false
 required-features = ["std", "experimental"]
 
-[[bench]]
-name = "recursion-benches"
-path = "benches/recursion_bench.rs"
-harness = false
-required-features = ["std", "experimental"]
-
 [profile.release]
 opt-level = 3
 # Thin LTO keeps most of the speed at a fraction of the link time.
