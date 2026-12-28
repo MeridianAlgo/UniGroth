@@ -1020,7 +1020,7 @@ mod tests {
         let mut rng = ark_std::rand::rngs::StdRng::seed_from_u64(42u64);
         let srs = UniversalSRS::<Bn254>::setup(64, &mut rng);
 
-        let instances = vec![
+        let instances = [
             FoldingInstance::new(vec![Fr::from(9u64)], vec![Fr::from(3u64)]), // 3*3=9
             FoldingInstance::new(vec![Fr::from(25u64)], vec![Fr::from(5u64)]), // 5*5=25
             FoldingInstance::new(vec![Fr::from(49u64)], vec![Fr::from(7u64)]), // 7*7=49

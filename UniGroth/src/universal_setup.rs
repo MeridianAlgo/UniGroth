@@ -361,6 +361,8 @@ impl<E: Pairing> UniversalParams<E> {
     pub fn verify_contribution(prev: &Self, next: &Self, proof: &Phase1Proof<E>) -> bool {
         prev.tau_g1.len() == next.tau_g1.len()
             && prev.tau_g2.len() == next.tau_g2.len()
+            && prev.alpha_tau_g1.len() == next.alpha_tau_g1.len()
+            && prev.beta_tau_g1.len() == next.beta_tau_g1.len()
             && next.is_well_formed()
             && proof.extends(
                 next.tau_g2.len(),
@@ -388,7 +390,8 @@ impl<E: Pairing> UniversalParams<E> {
             }
             prev = (step.tau_g1, step.alpha_g1, step.beta_g1);
         }
-        self.ends_at(last) && self.is_well_formed()
+        // Shape first: `ends_at` indexes into vectors that may be empty.
+        self.is_well_formed() && self.ends_at(last)
     }
 
     fn ends_at(&self, step: &Phase1Proof<E>) -> bool {
@@ -1033,6 +1036,46 @@ mod tests {
         assert!(UniversalParams::verify_contribution(&prev, &next, &proof));
         let (pk, _) = next.derive_keys(TestCircuit { x: None }, &mut rng).unwrap();
         assert!(prove_and_verify(&pk, 7, &mut rng));
+    }
+
+    #[test]
+    fn malformed_parameters_are_rejected_without_panicking() {
+        let mut rng = StdRng::seed_from_u64(6);
+        let prev = UniversalParams::<Bn254>::setup(4, &mut rng);
+        let mut next = prev.clone();
+        let step = next.contribute(&mut rng);
+
+        let mut short_prev = prev.clone();
+        short_prev.alpha_tau_g1.clear();
+        assert!(!UniversalParams::verify_contribution(
+            &short_prev,
+            &next,
+            &step
+        ));
+
+        // A valid proof chain for a setup of zero powers.
+        let g = ark_bn254::G1Affine::generator();
+        let empty = UniversalParams::<Bn254> {
+            tau_g1: vec![],
+            tau_g2: vec![],
+            alpha_tau_g1: vec![],
+            beta_tau_g1: vec![],
+            beta_g2: ark_bn254::G2Affine::generator(),
+        };
+        let x = Fr::from(5u64);
+        let y = (g * x).into_affine();
+        let mut dlog =
+            |slot: &[u8]| DlogProof::prove(&g, &y, &x, &phase1_context(slot, 0), &mut rng);
+        let step = Phase1Proof {
+            tau_g1: y,
+            alpha_g1: y,
+            beta_g1: y,
+            tau: dlog(b"tau"),
+            alpha: dlog(b"alpha"),
+            beta: dlog(b"beta"),
+        };
+        assert!(step.extends(0, g, g, g));
+        assert!(!empty.verify_transcript(&[step]));
     }
 
     #[test]
