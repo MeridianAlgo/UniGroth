@@ -20,11 +20,11 @@ From a review of v0.9.0 on 2026-12-27. Within each table, order is rough priorit
 | M3 | No fuzzing of deserializers or verifiers, and no scheduled dependency audit. | `cargo-fuzz`, `cargo-audit` | Open |
 | M4 | Experimental modules are 11,400 of 19,600 lines in `src`; several are stubs (`pq_inner`, `transparent`, `sap`, `gadgets`, `recursion`). | Delete or move to another crate | Open; needs a decision |
 | M5 | CI never built `r1cs`, `serde`, `compare`, `auth-bin`, `no_std` or the WASM target, so the in-circuit verifier test never ran. | Add steps | Done, needs CI |
-| M6 | `no_std` was broken: `batch.rs` used `String` without importing it. There may be more behind it. | Import it, check in CI | Done, needs CI |
+| M6 | `no_std` was broken: `batch.rs` used `String` without importing it and `security.rs` used `println!`. | Fix both, check in CI | Done, needs CI |
 | M7 | Clippy covers default features only. | Lint all targets and features | Open |
 | M8 | Speed claims led with the best laptop run (1.47×, 1.19×). CI shows 1.12–1.15× and 1.03–1.05×, with single verification 6–10% slower. | Lead with CI numbers in the README and site | Done |
 | M9 | The roadmap and post-quantum doc claimed features and security that do not exist. | Rewrite | Done |
-| M10 | 128-bit security is claimed whatever the curve; BN254 is about 100 bits. | Document it; make `SecurityReport` curve-aware | Docs done; report open |
+| M10 | 128-bit security is claimed whatever the curve; BN254 is about 100 bits. | Say so in the docs and in the printed report | Done |
 | M11 | `rand` 0.8.5 and `crossbeam-epoch` 0.9.18 have security advisories. | Update the lockfile | Done, needs CI |
 | M12 | `main` has no classic branch protection. | Require CI to pass | Open; needs the owner |
 
