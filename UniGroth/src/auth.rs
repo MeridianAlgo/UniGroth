@@ -12,7 +12,7 @@
 //! ## Hash function
 //!
 //! Uses MiMC `LongsightF322p3` — algebraic, R1CS-native, sound by construction
-//! (each round adds 2 constraints binding output as a *function* of inputs).
+//! (each round adds 3 constraints binding output as a *function* of inputs).
 //!
 //! ## Soundness
 //!
@@ -77,7 +77,12 @@ pub fn mimc_round_constants<F: PrimeField>() -> Vec<F> {
         .collect()
 }
 
-/// Native MiMC sponge: `H(xl, xr) -> F`.
+/// Native MiMC-Feistel evaluation used by the auth circuit: `H(xl, xr) -> F`.
+///
+/// **Not a general-purpose two-input hash.** There is no feed-forward, so the
+/// rounds can be run backwards from any output to find `(xl, xr)` pairs that
+/// collide. The auth circuit is unaffected because it fixes `xr` to 0 or the
+/// public nonce. Use [`crate::poseidon_hash`] to hash two free inputs.
 ///
 /// Identical evaluation to the in-circuit constraints below — use this in
 /// the browser/host to compute commitments / nullifiers off-circuit.
@@ -104,12 +109,12 @@ fn alloc_zero<F: PrimeField>(cs: &ConstraintSystemRef<F>) -> Result<Variable, Sy
 }
 
 /// MiMC round in-circuit. Given (xl, xr) wires + their values + round constant,
-/// returns (new_xl, new_xr) wires + values, after enforcing two R1CS constraints.
+/// returns (new_xl, new_xr) wires + values, after enforcing three R1CS constraints.
 ///
 ///   t   = xl + c          (linear, free)
 ///   sq  = t * t           (constraint 1)
 ///   t3  = sq * t          (constraint 2)
-///   new_xl = t3 + xr      (linear, free)
+///   new_xl = t3 + xr      (constraint 3, binds a fresh wire)
 ///   new_xr = xl           (wire rename)
 #[allow(clippy::type_complexity)]
 fn mimc_round<F: PrimeField>(
@@ -147,7 +152,7 @@ fn mimc_round<F: PrimeField>(
         || lc!() + t3_var,
     )?;
 
-    // new_xl = t3 + xr  (free linear combination, expose as fresh wire for the next round)
+    // new_xl = t3 + xr, bound to a fresh wire for the next round
     let new_xl_var =
         cs.new_witness_variable(|| new_xl_val.ok_or(SynthesisError::AssignmentMissing))?;
     cs.enforce_r1cs_constraint(

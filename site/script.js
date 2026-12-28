@@ -1,9 +1,9 @@
 'use strict';
 
 const benchmarks = {
-  small: { baseline: 20.6, unigroth: 14.0, speedup: '1.47', action: 'faster proving', context: '4,096 constraints · BLS12-381', label: 'ark-groth16' },
-  large: { baseline: 160, unigroth: 134, speedup: '1.19', action: 'faster proving', context: '65,536 constraints · BLS12-381', label: 'ark-groth16' },
-  batch: { baseline: 24.9, unigroth: 7.6, speedup: '3.3', action: 'faster verification', context: '32 proofs · same verifying key', label: 'One by one' }
+  small: { baseline: 57.7, unigroth: 50.1, speedup: '1.15', action: 'faster proving', context: '4,096 constraints · BLS12-381 · CI runner', label: 'ark-groth16' },
+  large: { baseline: 557, unigroth: 540, speedup: '1.03', action: 'faster proving', context: '65,536 constraints · BLS12-381 · CI runner', label: 'ark-groth16' },
+  batch: { baseline: 24.9, unigroth: 7.6, speedup: '3.3', action: 'faster verification', context: '32 proofs · same verifying key · ARM64 laptop', label: 'One by one' }
 };
 
 document.querySelectorAll('[data-benchmark]').forEach(button => {

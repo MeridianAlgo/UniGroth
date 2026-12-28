@@ -774,51 +774,17 @@ impl<F: PrimeField> CsrMatrix<F> {
 
 // ─── GPU MSM Dispatcher ───────────────────────────────────────────────────────
 
-/// Routes MSM calls to GPU (icicle) or CPU (Pippenger) based on size.
-///
-/// When gpu feature is enabled and n > 2^12, attempts icicle backend.
-/// Falls back to CPU Pippenger for smaller instances or if gpu unavailable.
+/// Placeholder for GPU MSM dispatch. No GPU backend is linked: every call runs
+/// CPU Pippenger.
 pub struct GpuMsmDispatcher;
 
 impl GpuMsmDispatcher {
-    /// Dispatch an MSM, choosing GPU or CPU based on size and feature flags.
-    ///
-    /// # Returns
-    ///
-    /// `(result, stats)` where `stats.algorithm` indicates which backend was
-    /// used.
+    /// Compute an MSM on the CPU, returning the result and its stats.
     pub fn dispatch<E: Pairing>(
         bases: &[E::G1Affine],
         scalars: &[E::ScalarField],
     ) -> (E::G1, MSMStats) {
-        let n = bases.len();
-        let hint = MSMGPUHint::for_size(n);
-
-        if hint.is_large {
-            #[cfg(feature = "gpu")]
-            {
-                // GPU feature enabled but icicle crate not yet linked.
-                // Fall back to CPU Pippenger and log a warning.
-                // To enable real GPU acceleration:
-                //   1. Add `icicle-bn254` and `icicle-cuda-runtime` to Cargo.toml
-                //   2. Replace this block with: icicle_bn254::msm::msm(bases, scalars, ...)
-                //   See: https://github.com/ingonyama-zk/icicle
-                #[cfg(feature = "std")]
-                eprintln!(
-                    "[UniGroth] GPU MSM requested for n={} but icicle backend not linked; \
-                     falling back to CPU Pippenger",
-                    n
-                );
-                parallel_msm::<E>(bases, scalars)
-            }
-            #[cfg(not(feature = "gpu"))]
-            {
-                // Large MSM but no GPU feature: fall through to CPU Pippenger.
-                parallel_msm::<E>(bases, scalars)
-            }
-        } else {
-            parallel_msm::<E>(bases, scalars)
-        }
+        parallel_msm::<E>(bases, scalars)
     }
 }
 

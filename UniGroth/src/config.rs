@@ -10,7 +10,9 @@
 /// Crate version, for tagging stored proofs and keys.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// Target security level in bits.
+/// Target security level in bits for hashes and Fiat-Shamir challenges.
+///
+/// The curve can give less: BN254 is estimated at about 100 bits.
 pub const SECURITY_BITS: usize = 128;
 
 /// Poseidon state width for the 2-to-1 hash used by the circuit library.

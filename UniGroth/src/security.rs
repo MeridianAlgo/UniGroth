@@ -72,9 +72,7 @@ impl SecurityParams {
             // Bind context (sender, nonce) into a public input to stop replay.
             simulation_extractable: false,
             subversion_zk: self.subversion_zk,
-            post_quantum: false, // NOT post-quantum (pairing-based)
-                                 // PQ: Would require switching to lattice-based or hash-based inner prover
-                                 // See "Lattice-Based SNARKs" (2025) for a designated-verifier PQ path
+            post_quantum: false, // pairing-based
         }
     }
 }
@@ -91,9 +89,14 @@ pub struct SecurityReport {
 }
 
 impl SecurityReport {
+    /// Print the report to stdout.
+    #[cfg(feature = "std")]
     pub fn print(&self) {
         println!("=== UniGroth Security Report ===");
-        println!("Security level: {}-bit", self.lambda);
+        println!(
+            "Target security: {}-bit (the curve may give less; BN254 is about 100)",
+            self.lambda
+        );
         println!(
             "Knowledge soundness (AGM): {}",
             if self.knowledge_soundness_agm {
@@ -126,43 +129,8 @@ impl SecurityReport {
                 "[NO] (pairing-based)"
             }
         );
-        if !self.post_quantum {
-            println!("  -> PQ path: Wrap with Binius/Plonky3 inner prover");
-        }
     }
 }
-
-// ─── Post-Quantum Path (Design Notes) ───────────────────────────────────────
-//
-// ## Post-Quantum UniGroth
-//
-// Three approaches are implemented or viable in 2025/2026:
-//
-// ### Approach 1: Hybrid Inner + Pairing Outer  [IMPLEMENTED]
-//   1. Run a transparent PQ inner SNARK (Binius or Plonky3) over a small field
-//   2. Compress the inner proof inside a Plonkish circuit
-//   3. Wrap the final aggregation in UniGroth (pairing-based)
-//   → Classical security for the outer proof; PQ security for inner steps
-//   → Fast verification (still 3-5 pairings for outer)
-//   → Implementation: `src/pq_inner.rs` — SHA-256-backed Binius, Plonky3, Hybrid provers
-//
-// ### Approach 2: Full Lattice-Based Designated-Verifier
-//   Use recent 2025 constructions (e.g., "Designated-Verifier zkSNARKs from LWE")
-//   → Near-Groth16 verifier speed in designated-verifier setting
-//   → Full PQ security (LWE/SIS hardness)
-//   → Larger proofs than pairing-based (~1-2KB vs 192 bytes)
-//   → Requires external lattice library (not yet integrated)
-//
-// ### Approach 3: Use UniGroth only for Aggregation  [IMPLEMENTED]
-//   Prove many small PQ proofs (e.g., Plonky3), aggregate them with UniGroth
-//   → PQ proofs internally, classical aggregation for compression
-//   → Good for batch/aggregation use cases
-//   → Implementation: `src/pq_inner.rs::aggregate_pq_proofs()` + `src/aggregation.rs`
-//
-// References:
-// - Binius: https://eprint.iacr.org/2023/1217
-// - Plonky3: https://github.com/Plonky3/Plonky3
-// - LWE SNARK: "Designated-Verifier SNARKs from LWE" (2025)
 
 // ─── Tests ───────────────────────────────────────────────────────────────────
 

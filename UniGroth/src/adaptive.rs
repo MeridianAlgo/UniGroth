@@ -78,7 +78,7 @@ impl FftVariant {
 pub enum MsmBackend {
     /// CPU Pippenger algorithm (always available).
     CpuPippenger,
-    /// GPU via Icicle backend (requires `feature = "gpu"`).
+    /// GPU via an Icicle backend. Not implemented, so never available.
     IcicleGpu,
     /// Distributed MSM across proving cluster.
     Distributed {
@@ -92,16 +92,7 @@ impl MsmBackend {
     pub fn is_available(&self) -> bool {
         match self {
             Self::CpuPippenger => true,
-            Self::IcicleGpu => {
-                #[cfg(feature = "gpu")]
-                {
-                    true
-                }
-                #[cfg(not(feature = "gpu"))]
-                {
-                    false
-                }
-            },
+            Self::IcicleGpu => false,
             Self::Distributed { num_workers } => *num_workers > 1,
         }
     }

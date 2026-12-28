@@ -5,12 +5,14 @@ const { buildPoseidon } = require("circomlibjs");
 const fs = require("fs");
 
 async function main() {
-    const poseidon = await buildPoseidon();
+    const poseidon = await buildPoseidon("bn128");
     
     // your secret phrase as a big integer
     const sentence = "UniGroth is a highly secure zero knowledge framework";
     const hex = Buffer.from(sentence).toString('hex');
-    const secretPhrase = BigInt('0x' + hex);
+    // Reduced into the field: circuit signals must be below the modulus.
+    const F = poseidon.F;
+    const secretPhrase = BigInt(F.toString(F.e(BigInt('0x' + hex))));
     
     // compute poseidon hash
     const hash = poseidon([secretPhrase]);

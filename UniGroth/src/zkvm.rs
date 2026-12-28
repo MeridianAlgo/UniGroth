@@ -597,7 +597,7 @@ mod tests {
         TraceBuilder::new()
             .alu_i(RiscVOpcode::Addi, 1, 0, 10) // x1 = 10
             .alu_i(RiscVOpcode::Addi, 2, 0, 20) // x2 = 20
-            .alu_r(RiscVOpcode::Add, 3, 1, 2)   // x3 = x1 + x2 = 30
+            .alu_r(RiscVOpcode::Add, 3, 1, 2) // x3 = x1 + x2 = 30
             .build()
     }
 
@@ -616,10 +616,10 @@ mod tests {
     #[test]
     fn test_trace_memory_ops() {
         let trace = TraceBuilder::new()
-            .alu_i(RiscVOpcode::Addi, 1, 0, 42)  // x1 = 42
+            .alu_i(RiscVOpcode::Addi, 1, 0, 42) // x1 = 42
             .alu_i(RiscVOpcode::Addi, 5, 0, 100) // x5 = 100 (base addr)
-            .sw(1, 5, 0)                          // mem[100] = 42
-            .lw(2, 5, 0)                          // x2 = mem[100] = 42
+            .sw(1, 5, 0) // mem[100] = 42
+            .lw(2, 5, 0) // x2 = mem[100] = 42
             .build();
 
         assert_eq!(trace.memory_access_count(), 2);

@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## Unreleased
+
+- **Batch proving (breaking)** — `batch_prove` loses its `BatchConfig` argument and the type is removed; both of its fields were ignored. Limit threads with `rayon::ThreadPool::install`.
+- **Features (breaking)** — removed `universal`, `sap`, `gpu` and `wasm`, which enabled nothing.
+- **Circuit builder** — `CircuitStats::total_constraints` counts every emitted constraint, not only additions and multiplications.
+- **`no_std`** — builds again: `batch` imports `String` and `format!` from `ark_std`, and `SecurityReport::print` needs the `std` feature.
+- **Docs** — `mimc_hash` is documented as unsafe for hashing two free inputs. Post-quantum doc and roadmap rewritten to match the code. Benchmarks lead with CI numbers.
+- **CI** — tests `r1cs` and `serde`; checks the binaries, `no_std` and the WASM target. Dependabot config moved to where GitHub reads it.
+- **Dependencies** — `rand` 0.8.8, `crossbeam-epoch` 0.9.21, `circomlibjs` 0.2.0 (security advisories).
+- **Licensing** — added the missing MIT license file.
+
 ## UniGroth v0.9.0 (November 2026) — red-team hardening and simplification
 
 Breaking API and wire-format changes are marked **(breaking)**. Auth-circuit keys, commitments and nullifiers made with v0.8.0 do not work with v0.9.0.
