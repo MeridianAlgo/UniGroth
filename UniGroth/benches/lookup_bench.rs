@@ -30,7 +30,7 @@ fn speedup_str(baseline_us: f64, optimized_us: f64) -> String {
 
 fn naive_membership_check(table: &[Fr], queries: &[Fr]) -> bool {
     let mut sorted_table = table.to_vec();
-    sorted_table.sort_by(|a, b| a.0.cmp(&b.0));
+    sorted_table.sort_by_key(|a| a.0);
     for q in queries {
         if sorted_table.binary_search_by(|x| x.0.cmp(&q.0)).is_err() {
             return false;
