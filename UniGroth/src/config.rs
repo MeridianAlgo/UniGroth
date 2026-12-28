@@ -43,11 +43,6 @@ pub const DOMAIN_LASSO: &[u8] = b"lasso-v2";
 /// Domain tag for recursive-chain entries.
 pub const DOMAIN_RECURSION_CHAIN: &[u8] = b"UniGroth-Proof-Commit-v2";
 
-/// Commit of `arkworks-rs/algebra` this crate is built and tested against
-/// (the one in `Cargo.lock`). Generated verifier crates pin it, so they do not
-/// build against whatever the repository's HEAD happens to be.
-pub const ARKWORKS_ALGEBRA_REV: &str = "598a5fbabc1903c7bab6668ef8812bfdf2158723";
-
 /// Public-input count at which the verifier switches from direct scalar
 /// multiplication to a Pippenger MSM for the input term.
 pub const VERIFIER_MSM_THRESHOLD: usize = 16;

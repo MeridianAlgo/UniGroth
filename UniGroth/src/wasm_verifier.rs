@@ -239,11 +239,11 @@ edition = "2021"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-ark-bn254 = {{ git = "https://github.com/arkworks-rs/algebra.git", rev = "{rev}", default-features = false, features = ["curve"] }}
-ark-ec = {{ git = "https://github.com/arkworks-rs/algebra.git", rev = "{rev}", default-features = false }}
-ark-ff = {{ git = "https://github.com/arkworks-rs/algebra.git", rev = "{rev}", default-features = false }}
-ark-serialize = {{ git = "https://github.com/arkworks-rs/algebra.git", rev = "{rev}", default-features = false }}
-ark-std = {{ version = "0.5.0", default-features = false }}
+ark-bn254 = {{ version = "0.6", default-features = false, features = ["curve"] }}
+ark-ec = {{ version = "0.6", default-features = false }}
+ark-ff = {{ version = "0.6", default-features = false }}
+ark-serialize = {{ version = "0.6", default-features = false }}
+ark-std = {{ version = "0.6", default-features = false }}
 wasm-bindgen = "0.2"
 
 [profile.release]
@@ -251,7 +251,6 @@ opt-level = "z"
 lto = true
 "#,
         circuit_name = circuit_name,
-        rev = crate::config::ARKWORKS_ALGEBRA_REV,
     )
 }
 
@@ -332,13 +331,9 @@ rustc = \"evil",
         assert!(toml.contains("my_circuit-verifier"));
         assert!(toml.contains("wasm-bindgen"));
         assert!(toml.contains("ark-bn254"));
-        // Every arkworks dependency is pinned to the commit in our Cargo.lock.
-        let rev = crate::config::ARKWORKS_ALGEBRA_REV;
-        assert_eq!(toml.matches(&format!("rev = \"{rev}\"")).count(), 4);
-        assert!(
-            include_str!("../Cargo.lock").contains(&format!("algebra.git#{rev}")),
-            "ARKWORKS_ALGEBRA_REV is out of date with Cargo.lock"
-        );
+        // Same arkworks release line as this crate, from crates.io.
+        assert_eq!(toml.matches("version = \"0.6\"").count(), 5);
+        assert!(!toml.contains("git ="));
     }
 
     #[test]
