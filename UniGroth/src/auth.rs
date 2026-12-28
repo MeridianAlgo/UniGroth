@@ -12,7 +12,7 @@
 //! ## Hash function
 //!
 //! Uses MiMC `LongsightF322p3` — algebraic, R1CS-native, sound by construction
-//! (each round adds 3 constraints binding output as a *function* of inputs).
+//! (each round adds 2 constraints binding output as a *function* of inputs).
 //!
 //! ## Soundness
 //!
@@ -42,7 +42,9 @@
 
 use ark_ff::PrimeField;
 use ark_relations::{
-    gr1cs::{ConstraintSynthesizer, ConstraintSystemRef, SynthesisError, Variable},
+    gr1cs::{
+        ConstraintSynthesizer, ConstraintSystemRef, LinearCombination, SynthesisError, Variable,
+    },
     lc,
 };
 use ark_std::{vec, vec::Vec};
@@ -77,20 +79,19 @@ pub fn mimc_round_constants<F: PrimeField>() -> Vec<F> {
         .collect()
 }
 
-/// Native MiMC-Feistel evaluation used by the auth circuit: `H(xl, xr) -> F`.
+/// Two-input MiMC hash: `H(xl, xr) = Feistel(xl, xr).left + xl + xr`.
 ///
-/// **Not a general-purpose two-input hash.** There is no feed-forward, so the
-/// rounds can be run backwards from any output to find `(xl, xr)` pairs that
-/// collide. The auth circuit is unaffected because it fixes `xr` to 0 or the
-/// public nonce. Use [`crate::poseidon_hash`] to hash two free inputs.
+/// The feed-forward (adding the inputs back) makes it one-way. The bare rounds
+/// are a permutation that anyone can run backwards from a chosen output.
 ///
-/// Identical evaluation to the in-circuit constraints below — use this in
-/// the browser/host to compute commitments / nullifiers off-circuit.
+/// Matches the in-circuit constraints below: use it in the browser or host to
+/// compute commitments and nullifiers.
 ///
 /// # Panics
 /// Panics if `constants.len() != MIMC_ROUNDS`; use [`mimc_round_constants`].
 pub fn mimc_hash<F: PrimeField>(mut xl: F, mut xr: F, constants: &[F]) -> F {
     assert_eq!(constants.len(), MIMC_ROUNDS);
+    let feed_forward = xl + xr;
     for c in constants.iter().take(MIMC_ROUNDS) {
         let t = xl + *c;
         let t3 = t * t * t;
@@ -98,7 +99,7 @@ pub fn mimc_hash<F: PrimeField>(mut xl: F, mut xr: F, constants: &[F]) -> F {
         xr = xl;
         xl = new_xl;
     }
-    xl
+    xl + feed_forward
 }
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
@@ -109,12 +110,11 @@ fn alloc_zero<F: PrimeField>(cs: &ConstraintSystemRef<F>) -> Result<Variable, Sy
 }
 
 /// MiMC round in-circuit. Given (xl, xr) wires + their values + round constant,
-/// returns (new_xl, new_xr) wires + values, after enforcing three R1CS constraints.
+/// returns (new_xl, new_xr) wires + values, after enforcing two R1CS constraints.
 ///
 ///   t   = xl + c          (linear, free)
 ///   sq  = t * t           (constraint 1)
-///   t3  = sq * t          (constraint 2)
-///   new_xl = t3 + xr      (constraint 3, binds a fresh wire)
+///   new_xl = sq * t + xr  (constraint 2, as sq * t = new_xl - xr)
 ///   new_xr = xl           (wire rename)
 #[allow(clippy::type_complexity)]
 fn mimc_round<F: PrimeField>(
@@ -127,12 +127,8 @@ fn mimc_round<F: PrimeField>(
 ) -> Result<(Variable, Option<F>, Variable, Option<F>), SynthesisError> {
     let t_val = xl_val.map(|v| v + c);
     let sq_val = t_val.map(|v| v * v);
-    let t3_val = match (t_val, sq_val) {
-        (Some(t), Some(sq)) => Some(sq * t),
-        _ => None,
-    };
-    let new_xl_val = match (t3_val, xr_val) {
-        (Some(t3), Some(xr)) => Some(t3 + xr),
+    let new_xl_val = match (t_val, sq_val, xr_val) {
+        (Some(t), Some(sq), Some(xr)) => Some(sq * t + xr),
         _ => None,
     };
 
@@ -144,28 +140,20 @@ fn mimc_round<F: PrimeField>(
         || lc!() + sq_var,
     )?;
 
-    // t3 = sq * (xl + c)
-    let t3_var = cs.new_witness_variable(|| t3_val.ok_or(SynthesisError::AssignmentMissing))?;
-    cs.enforce_r1cs_constraint(
-        || lc!() + sq_var,
-        || lc!() + xl_var + (c, Variable::One),
-        || lc!() + t3_var,
-    )?;
-
-    // new_xl = t3 + xr, bound to a fresh wire for the next round
+    // new_xl - xr = sq * (xl + c)
     let new_xl_var =
         cs.new_witness_variable(|| new_xl_val.ok_or(SynthesisError::AssignmentMissing))?;
     cs.enforce_r1cs_constraint(
-        || lc!() + t3_var + xr_var,
-        || lc!() + Variable::One,
-        || lc!() + new_xl_var,
+        || lc!() + sq_var,
+        || lc!() + xl_var + (c, Variable::One),
+        || lc!() + new_xl_var - xr_var,
     )?;
 
     Ok((new_xl_var, new_xl_val, xl_var, xl_val))
 }
 
-/// Constrain `out_var == MiMC(xl_var, xr_var)` over the round constants.
-/// Returns the final-round witness wire holding the hash output.
+/// Constrain the MiMC rounds over `(xl_var, xr_var)` and return the hash
+/// output, feed-forward included, as a linear combination.
 fn mimc_gadget<F: PrimeField>(
     cs: &ConstraintSystemRef<F>,
     xl_var: Variable,
@@ -173,7 +161,7 @@ fn mimc_gadget<F: PrimeField>(
     xr_var: Variable,
     xr_val: Option<F>,
     constants: &[F],
-) -> Result<(Variable, Option<F>), SynthesisError> {
+) -> Result<LinearCombination<F>, SynthesisError> {
     let mut cur_xl_var = xl_var;
     let mut cur_xl_val = xl_val;
     let mut cur_xr_var = xr_var;
@@ -188,7 +176,7 @@ fn mimc_gadget<F: PrimeField>(
         cur_xr_val = nxr_v;
     }
 
-    Ok((cur_xl_var, cur_xl_val))
+    Ok(lc!() + cur_xl_var + xl_var + xr_var)
 }
 
 // ─── AuthCircuit ────────────────────────────────────────────────────────────
@@ -279,7 +267,7 @@ impl<F: PrimeField> ConstraintSynthesizer<F> for AuthCircuit<F> {
         // enforce zero_var == 0 (zero * 1 = zero is already implied by alloc; we add an explicit binding)
         cs.enforce_r1cs_constraint(|| lc!() + zero_var, || lc!() + Variable::One, || lc!())?;
 
-        let (computed_commitment_var, _computed_commitment_val) = mimc_gadget(
+        let computed_commitment = mimc_gadget(
             &cs,
             secret_var,
             self.secret,
@@ -290,13 +278,13 @@ impl<F: PrimeField> ConstraintSynthesizer<F> for AuthCircuit<F> {
 
         // Bind: computed_commitment == public commitment
         cs.enforce_r1cs_constraint(
-            || lc!() + computed_commitment_var - commitment_var,
+            || computed_commitment - commitment_var,
             || lc!() + Variable::One,
             || lc!(),
         )?;
 
         // ── Branch 2: nullifier = MiMC(secret, nonce) ───────────────────
-        let (computed_nullifier_var, _computed_nullifier_val) = mimc_gadget(
+        let computed_nullifier = mimc_gadget(
             &cs,
             secret_var,
             self.secret,
@@ -307,7 +295,7 @@ impl<F: PrimeField> ConstraintSynthesizer<F> for AuthCircuit<F> {
 
         // Bind: computed_nullifier == public nullifier
         cs.enforce_r1cs_constraint(
-            || lc!() + computed_nullifier_var - nullifier_var,
+            || computed_nullifier - nullifier_var,
             || lc!() + Variable::One,
             || lc!(),
         )?;
@@ -338,6 +326,24 @@ mod tests {
         let b = mimc_hash(Fr::from(7u64), Fr::from(11u64), &c);
         assert_eq!(a, b);
         assert_ne!(a, Fr::zero());
+    }
+
+    #[test]
+    fn mimc_cannot_be_run_backwards() {
+        // Inverting the rounds from a chosen output used to give a preimage,
+        // and two of them a collision. The feed-forward has to stop that.
+        let c = mimc_round_constants::<Fr>();
+        let target = Fr::from(123_456_789u64);
+        for start in 1..=4u64 {
+            let (mut xl, mut xr) = (target, Fr::from(start));
+            for k in c.iter().rev() {
+                let t = xr + k;
+                (xl, xr) = (xr, xl - t * t * t);
+            }
+            // The inversion is right: the bare rounds do reach the target.
+            assert_eq!(mimc_hash(xl, xr, &c) - xl - xr, target);
+            assert_ne!(mimc_hash(xl, xr, &c), target);
+        }
     }
 
     #[test]
