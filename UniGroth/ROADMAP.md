@@ -2,9 +2,9 @@
 
 UniGroth is a hardened Groth16 library. The order below is deliberate: installable first, audited second, new features last. Known defects are tracked in [ISSUES.md](../ISSUES.md).
 
-1. **Installable.** Move to the arkworks 0.6 releases on crates.io, test a fresh consumer project in CI, publish the crate.
+1. **Installable.** Done in v0.10.0, except publishing to crates.io.
 2. **Smaller.** Keep only modules that do what they say.
-3. **Usable setup.** Import snarkjs `.ptau` files and ship a command-line tool for multi-party ceremonies.
-4. **Reviewed.** Fuzz the deserializers and verifiers, then get an external audit of the core.
+3. **Usable setup.** The `.ptau` import and ceremony tool shipped in v0.10.0. Next: run a real ceremony with independent people.
+4. **Reviewed.** Fuzzing runs in CI. Next: an external audit of the core.
 
 Not planned until those are done: GPU proving, a zkVM, post-quantum proofs, and logarithmic-size (SnarkPack) aggregation. None of these exist in the code today.
