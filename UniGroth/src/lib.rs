@@ -205,7 +205,7 @@ mod test;
 pub use self::aggregation::{aggregate_proofs, verify_aggregated, AggregatedProof};
 pub use self::auth::{mimc_hash, mimc_round_constants, AuthCircuit, MIMC_ROUNDS};
 pub use self::batch::{
-    batch_prove, batch_verify, batch_verify_optimized, BatchConfig, BatchProofResult, BatchResult,
+    batch_prove, batch_verify, batch_verify_optimized, BatchProofResult, BatchResult,
 };
 pub use self::circuit_builder::{BuiltCircuit, CircuitBuilder, CircuitStats, Wire};
 pub use self::circuits::{

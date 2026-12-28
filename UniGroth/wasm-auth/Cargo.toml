@@ -31,10 +31,5 @@ argon2 = { version = "0.5", default-features = false, features = ["alloc"] }
 default = ["panic-hook"]
 panic-hook = ["dep:console_error_panic_hook"]
 
-[profile.release]
-opt-level = 3
-lto = "fat"
-codegen-units = 1
-panic = "abort"
-
+# Profiles come from the workspace root; cargo ignores them in members.
 # Workspace member: inherits [patch.crates-io] from ../Cargo.toml

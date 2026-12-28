@@ -1,16 +1,17 @@
 {
   "name": "unigroth",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "private": true,
+  "description": "JavaScript reference implementation and circom demo for UniGroth",
+  "main": "src/index.js",
   "scripts": {
     "test": "node --test test/*.test.cjs"
   },
   "keywords": [],
   "author": "",
-  "license": "ISC",
+  "license": "(MIT OR Apache-2.0) AND GPL-3.0-or-later",
   "type": "commonjs",
   "dependencies": {
-    "circomlibjs": "^0.1.7"
+    "circomlibjs": "^0.2.0"
   }
 }

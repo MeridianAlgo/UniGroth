@@ -240,6 +240,7 @@ impl<F: PrimeField> CircuitBuilder<F> {
         let mut add_gates = 0;
         let mut witnesses = 0;
         let mut public_inputs = 0;
+        let mut other_constraints = 0;
 
         for op in &self.ops {
             match op {
@@ -247,7 +248,7 @@ impl<F: PrimeField> CircuitBuilder<F> {
                 Op::AllocPublic { .. } => public_inputs += 1,
                 Op::MulConstraint { .. } => mul_gates += 1,
                 Op::AddConstraint { .. } => add_gates += 1,
-                _ => {},
+                _ => other_constraints += 1,
             }
         }
 
@@ -257,7 +258,7 @@ impl<F: PrimeField> CircuitBuilder<F> {
             public_inputs,
             mul_gates,
             add_gates,
-            total_constraints: mul_gates + add_gates,
+            total_constraints: mul_gates + add_gates + other_constraints,
         }
     }
 
@@ -279,6 +280,8 @@ pub struct CircuitStats {
     pub public_inputs: usize,
     pub mul_gates: usize,
     pub add_gates: usize,
+    /// Every R1CS constraint the circuit emits, including constant
+    /// multiplications, equality and boolean assertions, and selects.
     pub total_constraints: usize,
 }
 
@@ -460,5 +463,22 @@ mod tests {
         assert_eq!(stats.mul_gates, 1);
         assert_eq!(stats.add_gates, 1);
         assert_eq!(stats.total_constraints, 2);
+    }
+
+    #[test]
+    fn test_stats_match_emitted_constraints() {
+        let mut builder = CircuitBuilder::<Fr>::new();
+        let cond = builder.witness(Some(Fr::from(1u64)));
+        let a = builder.witness(Some(Fr::from(2u64)));
+        let b = builder.const_mul(a, Fr::from(3u64));
+        let sum = builder.add(a, b);
+        let product = builder.mul(a, sum);
+        let out = builder.conditional_select(cond, product, b);
+        builder.public_output(out);
+
+        let expected = builder.stats().total_constraints;
+        let cs = ark_relations::gr1cs::ConstraintSystem::<Fr>::new_ref();
+        builder.build().generate_constraints(cs.clone()).unwrap();
+        assert_eq!(cs.num_constraints(), expected);
     }
 }

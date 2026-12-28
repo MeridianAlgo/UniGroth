@@ -1,8 +1,8 @@
 //! # Batch Prover — Parallel Multi-Circuit Proving
 #![allow(missing_docs)]
 //!
-//! Proves multiple independent circuits in parallel using rayon, with
-//! shared setup amortization and configurable parallelism.
+//! Proves multiple independent circuits in parallel using rayon. To limit the
+//! number of threads, call it inside `rayon::ThreadPool::install`.
 //!
 //! Use cases:
 //! - Rollup operators proving many transactions simultaneously
@@ -14,7 +14,7 @@
 use ark_ec::pairing::Pairing;
 use ark_relations::gr1cs::{ConstraintSynthesizer, Result as R1CSResult, SynthesisError};
 use ark_std::rand::{Rng, SeedableRng};
-use ark_std::vec::Vec;
+use ark_std::{format, string::String, vec::Vec};
 
 use crate::{
     r1cs_to_qap::R1CSToQAP, Groth16, PreparedVerifyingKey, Proof, ProvingKey, VerifyingKey,
@@ -22,16 +22,6 @@ use crate::{
 
 #[cfg(feature = "parallel")]
 use rayon::prelude::*;
-
-/// Configuration for batch proving.
-#[derive(Clone, Debug, Default)]
-pub struct BatchConfig {
-    /// Maximum number of proofs to generate in parallel.
-    /// 0 = use all available cores.
-    pub max_parallelism: usize,
-    /// Whether to collect per-proof timing stats
-    pub collect_stats: bool,
-}
 
 /// Result of a single proof in the batch.
 #[derive(Clone, Debug)]
@@ -62,7 +52,6 @@ pub struct BatchResult<E: Pairing> {
 pub fn batch_prove<E, QAP, C, R>(
     pk: &ProvingKey<E>,
     circuits: Vec<C>,
-    _config: &BatchConfig,
     rng: &mut R,
 ) -> BatchResult<E>
 where
@@ -259,9 +248,8 @@ mod tests {
             })
             .collect();
 
-        let config = BatchConfig::default();
         let batch_result = batch_prove::<Bn254, crate::r1cs_to_qap::LibsnarkReduction, _, _>(
-            &pk, circuits, &config, &mut rng,
+            &pk, circuits, &mut rng,
         );
 
         assert_eq!(batch_result.successes, 4);

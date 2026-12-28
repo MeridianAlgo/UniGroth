@@ -91,10 +91,6 @@ serde = ["dep:serde", "std"]
 # UniGroth-specific features
 # Research scaffolds with known soundness gaps (see crate docs). Off by default.
 experimental = []
-universal = []  # Enable universal setup
-sap = []        # Enable SAP arithmetization
-gpu = []        # Enable GPU MSM dispatch via icicle (requires icicle crate)
-wasm = ["std"]  # WASM compilation target for browser-based proving
 solidity = ["std", "ark-bn254"]  # Solidity verifier contract generation
 # Feature enabling the compare binary's extra dependencies
 compare = ["std", "ark-bn254", "ark-groth16"]

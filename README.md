@@ -1,13 +1,13 @@
 <h1 align="center">UniGroth</h1>
 
 <p align="center">
-  <strong>A faster, hardened Groth16 in Rust, with batch verification and a lab of research extensions.</strong>
+  <strong>A hardened Groth16 in Rust, with fast batch verification and a lab of research extensions.</strong>
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/tests-316%20Rust%20%2B%207%20JS-brightgreen" alt="Tests">
   <img src="https://img.shields.io/badge/clippy-0%20warnings-brightgreen" alt="Clippy">
-  <img src="https://img.shields.io/badge/rust-stable%201.70%2B-orange" alt="Rust">
+  <img src="https://img.shields.io/badge/rust-stable%201.88%2B-orange" alt="Rust">
   <img src="https://img.shields.io/badge/license-MIT%2FApache--2.0-blue" alt="License">
   <img src="https://img.shields.io/badge/proof-128%20B%20(BN254)-blue" alt="Proof Size">
 </p>
@@ -16,7 +16,7 @@
 
 ## What it is
 
-UniGroth is an extension of [`ark-groth16`](https://github.com/arkworks-rs/groth16). The core is standard Groth16 (3-pairing verification, 2 G1 + 1 G2 proofs: 128 bytes on BN254, 192 bytes on BLS12-381) with a faster prover, stricter verifier checks, and Fiat-Shamir batch verification. Around the core sit research modules (lookups, folding, polynomial commitments, a post-quantum scaffold), each documented with its current limits.
+UniGroth is an extension of [`ark-groth16`](https://github.com/arkworks-rs/groth16). The core is standard Groth16 (3-pairing verification, 2 G1 + 1 G2 proofs: 128 bytes on BN254, 192 bytes on BLS12-381) with a modestly faster prover, stricter verifier checks, and Fiat-Shamir batch verification. Around the core sit research modules (lookups, folding, polynomial commitments, a post-quantum scaffold), each documented with its current limits.
 
 **Research software. Audit before production or mainnet use.**
 
@@ -24,8 +24,9 @@ UniGroth is an extension of [`ark-groth16`](https://github.com/arkworks-rs/groth
 
 | | ark-groth16 | **UniGroth** |
 |---|---|---|
-| Prove, 2^12 constraints (BLS12-381) | 20.6 ms | **14.0 ms (1.47× faster)** |
-| Prove, 2^16 constraints | 160 ms | **134 ms (1.19× faster)** |
+| Prove, 2^12 constraints (BLS12-381), CI runner | 57.7 ms | **50.1 ms (1.15× faster)** |
+| Prove, 2^16 constraints, CI runner | 557 ms | **540 ms (1.03× faster)** |
+| Single verify (BLS12-381), CI runner | **1.75 ms**, no point checks on in-memory proofs | 1.85 ms (6% slower), always subgroup-checked |
 | Verify (BN254, 12 threads) | 0.95 ms, no point checks on in-memory proofs | 1.01–1.03 ms, always subgroup-checked |
 | Batch-verify 32 proofs | 24.9 ms (one by one) | **7.6 ms (3.3× faster)** |
 | Rejects identity, off-curve and wrong-subgroup proof points in every verifier | only via validated deserialization | ✓ |
@@ -35,7 +36,7 @@ UniGroth is an extension of [`ark-groth16`](https://github.com/arkworks-rs/groth
 | Solidity / WASM verifier generation | ✗ | ✓ |
 | Circuit library (Poseidon, Merkle, range, MiMC auth) | ✗ | ✓ |
 
-Measured on a 12-thread ARM64 Windows machine with `cargo bench --bench groth16-benches` and `cargo run --release --features compare --bin compare`. Prover speedups vary run to run (an earlier run on the same machine gave 1.33× and 1.08×). Rerun on your hardware; the [Benchmarks workflow](.github/workflows/bench.yml) does the same in CI.
+CI rows are from the [Benchmarks workflow](.github/workflows/bench.yml) for v0.9.0. The other timings are from a 12-thread ARM64 Windows machine (`cargo bench --bench groth16-benches`, `cargo run --release --features compare --bin compare`), where the prover speedup was larger: 1.33–1.47× at 2^12 and 1.08–1.19× at 2^16. Results depend heavily on hardware; rerun on yours.
 
 Where the speed comes from:
 
@@ -79,7 +80,7 @@ Library-wide constants live in one module, `unigroth::config`:
 | Constant | Value | Meaning |
 |---|---|---|
 | `VERSION` | crate version | tag stored proofs and keys |
-| `SECURITY_BITS` | 128 | target security level |
+| `SECURITY_BITS` | 128 | target for hashes and challenges; the curve may give less (BN254 is about 100 bits, so prefer BLS12-381 unless you need Ethereum precompiles) |
 | `POSEIDON_WIDTH` / `POSEIDON_FULL_ROUNDS` / `POSEIDON_PARTIAL_ROUNDS` | 3 / 8 / 57 | Poseidon 2-to-1 parameters |
 | `VERIFIER_MSM_THRESHOLD` | 16 | inputs at which the verifier switches to MSM |
 | `DOMAIN_*` | byte strings | Fiat-Shamir / digest domain tags (part of the wire format) |
@@ -104,9 +105,9 @@ The bundle is O(N): it stores all N proofs. It saves verifier time, not proof si
 ### Batch proving
 
 ```rust
-use unigroth::{batch_prove, BatchConfig};
+use unigroth::{batch_prove, r1cs_to_qap::LibsnarkReduction};
 
-let result = batch_prove::<Bn254, LibsnarkReduction, _, _>(&pk, circuits, &BatchConfig::default(), &mut OsRng);
+let result = batch_prove::<Bn254, LibsnarkReduction, _, _>(&pk, circuits, &mut OsRng);
 ```
 
 Each proof gets its own seed drawn from your RNG.
@@ -177,7 +178,7 @@ These compile, are tested, and are useful for experiments. **Do not rely on them
 | `sap` | Delegates to the standard QAP reduction (the earlier SAP map dropped constraints). |
 | `lookup`, `lasso` | Lookup arguments; challenges must come from Fiat-Shamir or the verifier. |
 
-See [docs/post-quantum.md](docs/post-quantum.md) for the post-quantum roadmap.
+See [docs/post-quantum.md](docs/post-quantum.md) for why nothing here is post-quantum.
 
 ## Security
 
@@ -216,11 +217,12 @@ UniGroth/                 Rust workspace
 src/ test/                JavaScript reference implementation and tests
 phrase.circom verifier.sol  Circom / snarkjs demo circuit and verifier
 site/                     demo site
+ISSUES.md                 known issues, by severity
 ```
 
 ## CI
 
-Every push and PR runs `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo build`, `cargo test --workspace`, and `npm test`, with a read-only workflow token.
+Every push and PR runs `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo build`, `cargo test --workspace`, the feature-gated tests, `no_std` and WASM checks, and `npm test`, with a read-only workflow token.
 
 ## Research foundation
 
@@ -228,4 +230,4 @@ Every push and PR runs `cargo fmt --check`, `cargo clippy -- -D warnings`, `carg
 
 ## License
 
-Dual-licensed under MIT and Apache 2.0. Built on [arkworks-rs/groth16](https://github.com/arkworks-rs/groth16) by **MeridianAlgo**.
+Dual-licensed under [MIT](LICENSE-MIT) and [Apache 2.0](LICENSE-APACHE), except `verifier.sol`, which snarkjs generated under GPL-3.0. Built on [arkworks-rs/groth16](https://github.com/arkworks-rs/groth16) by **MeridianAlgo**.
