@@ -89,9 +89,14 @@ pub struct SecurityReport {
 }
 
 impl SecurityReport {
+    /// Print the report to stdout.
+    #[cfg(feature = "std")]
     pub fn print(&self) {
         println!("=== UniGroth Security Report ===");
-        println!("Security level: {}-bit", self.lambda);
+        println!(
+            "Target security: {}-bit (the curve may give less; BN254 is about 100)",
+            self.lambda
+        );
         println!(
             "Knowledge soundness (AGM): {}",
             if self.knowledge_soundness_agm {
