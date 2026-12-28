@@ -43,6 +43,24 @@ jobs:
           run: cargo test --locked --lib --features "r1cs serde"
         - name: check binaries
           run: cargo check --locked --bins --features "compare auth-bin"
+        - name: ceremony on a snarkjs ptau
+          run: |
+            cargo test --locked --features auth-bin --lib ptau
+            cargo build --locked --features auth-bin --bin ceremony
+            cd "$RUNNER_TEMP"
+            ceremony="$GITHUB_WORKSPACE/UniGroth/target/debug/ceremony"
+            snarkjs="npx --yes snarkjs@0.7.5"
+            $snarkjs powersoftau new bn128 12 pot0.ptau
+            if "$ceremony" new pot0.ptau bad.bin; then echo "accepted a ptau with no contributions"; exit 1; fi
+            $snarkjs powersoftau contribute pot0.ptau pot1.ptau --name=ci -e="$RANDOM$RANDOM"
+            "$ceremony" new pot1.ptau 0.bin
+            if "$ceremony" export pot1.ptau 0.bin keys; then echo "exported forgeable keys"; exit 1; fi
+            "$ceremony" contribute 0.bin 1.bin
+            "$ceremony" contribute 1.bin 2.bin
+            "$ceremony" beacon 2.bin 3.bin 0123456789abcdef 1024
+            "$ceremony" verify-beacon 2.bin 3.bin 0123456789abcdef 1024
+            "$ceremony" export pot1.ptau 3.bin keys
+            test -s keys/pk.bin && test -s keys/vk.bin
         - name: check no_std
           run: cargo check --locked --lib --no-default-features
         - name: check wasm

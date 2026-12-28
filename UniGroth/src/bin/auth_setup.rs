@@ -20,7 +20,7 @@
 //! The setup randomness (toxic waste) is drawn from the operating system's
 //! CSPRNG and dropped when the process exits. Anyone who learns it can forge
 //! proofs, so there is deliberately no deterministic or seeded mode. For a
-//! production deployment, run a multi-party ceremony instead of a single machine.
+//! production deployment, use the `ceremony` binary instead.
 
 use std::{
     fs,

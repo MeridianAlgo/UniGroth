@@ -93,6 +93,10 @@ pub mod kzg;
 /// Universal setup: verifiable Phase 1 / Phase 2 ceremony and key derivation.
 pub mod universal_setup;
 
+/// Reader for snarkjs `.ptau` files, for reusing a public Phase 1 ceremony.
+#[cfg(feature = "ptau")]
+pub mod ptau;
+
 // ─── Verification helpers ────────────────────────────────────────────────────
 
 /// Batch verification of many proofs for one verifying key.
