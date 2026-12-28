@@ -1,0 +1,25 @@
+[package]
+name = "unigroth-fuzz"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+unigroth = { path = ".." }
+ark-bn254 = { version = "0.6", default-features = false, features = ["curve"] }
+ark-serialize = { version = "0.6", default-features = false }
+ark-std = { version = "0.6", features = ["std"] }
+
+[[bin]]
+name = "untrusted_input"
+path = "fuzz_targets/untrusted_input.rs"
+test = false
+doc = false
+bench = false
+
+# Its own workspace, so libFuzzer stays out of normal builds.
+[workspace]

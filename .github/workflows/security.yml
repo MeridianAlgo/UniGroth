@@ -1,0 +1,37 @@
+name: Security checks
+
+on:
+  pull_request:
+    branches: [ "main" ]
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: dtolnay/rust-toolchain@stable
+    - run: cargo install cargo-audit --locked
+    - run: cargo audit
+      working-directory: ./UniGroth
+
+  fuzz:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: dtolnay/rust-toolchain@nightly
+    - run: cargo install cargo-fuzz --locked
+    - name: Fuzz decoders and verifiers
+      run: cargo +nightly fuzz run untrusted_input -- -max_total_time=${{ github.event_name == 'pull_request' && 60 || 1800 }}
+      working-directory: ./UniGroth
+    - uses: actions/upload-artifact@v4
+      if: failure()
+      with:
+        name: fuzz-crashes
+        path: UniGroth/fuzz/artifacts
+        if-no-files-found: ignore
