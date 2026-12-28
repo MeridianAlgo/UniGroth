@@ -13,77 +13,65 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  build_and_test:
+  fmt:
     runs-on: ubuntu-latest
-
     steps:
     - uses: actions/checkout@v4
+    - uses: dtolnay/rust-toolchain@stable
+      with:
+        components: rustfmt
+    - run: cargo fmt --check
+      working-directory: ./UniGroth
 
-    - name: Set up Rust
-      uses: dtolnay/rust-toolchain@stable
-
-    - name: Cache dependencies
-      uses: actions/cache@v3
+  # Independent checks, so one failure does not hide the others.
+  rust:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - name: clippy
+          run: cargo clippy --locked -- -D warnings
+        - name: test
+          run: cargo test --workspace --locked
+        - name: test experimental
+          run: cargo test --locked --features experimental
+        - name: test r1cs and serde
+          run: cargo test --locked --lib --features "r1cs serde"
+        - name: check binaries
+          run: cargo check --locked --bins --features "compare auth-bin"
+        - name: check no_std
+          run: cargo check --locked --lib --no-default-features
+        - name: check wasm
+          run: cargo check --locked -p unigroth-wasm-auth --target wasm32-unknown-unknown
+        - name: solidity verifier in an EVM
+          run: |
+            cargo test --locked --features solidity --test solidity_verifier
+            cd tests/evm && npm ci && node run.mjs fixture
+    defaults:
+      run:
+        working-directory: ./UniGroth
+    env:
+      UNIGROTH_EVM_FIXTURE_DIR: tests/evm/fixture
+    steps:
+    - uses: actions/checkout@v4
+    - uses: dtolnay/rust-toolchain@stable
+      with:
+        components: clippy
+        targets: wasm32-unknown-unknown
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+    - uses: actions/cache@v4
       with:
         path: |
-          ~/.cargo/bin/
           ~/.cargo/registry/index/
           ~/.cargo/registry/cache/
           ~/.cargo/git/db/
           UniGroth/target/
-        key: ${{ runner.os }}-cargo-${{ hashFiles('UniGroth/Cargo.lock') }}
-
-    - name: Run fmt check
-      run: cargo fmt --check
-      working-directory: ./UniGroth
-
-    - name: Run Build
-      run: cargo build --locked --verbose
-      working-directory: ./UniGroth
-
-    - name: Run Clippy
-      run: cargo clippy --locked -- -D warnings
-      working-directory: ./UniGroth
-
-    - name: Run Tests
-      run: cargo test --workspace --locked --verbose
-      working-directory: ./UniGroth
-
-    - name: Test experimental modules
-      run: cargo test --locked --features experimental
-      working-directory: ./UniGroth
-
-    - name: Test in-circuit verifier and serde support
-      run: cargo test --locked --lib --features "r1cs serde"
-      working-directory: ./UniGroth
-
-    - name: Check the binaries
-      run: cargo check --locked --bins --features "compare auth-bin"
-      working-directory: ./UniGroth
-
-    - name: Check no_std
-      run: cargo check --locked --lib --no-default-features
-      working-directory: ./UniGroth
-
-    - name: Check the browser crate for WASM
-      run: |
-        rustup target add wasm32-unknown-unknown
-        cargo check --locked -p unigroth-wasm-auth --target wasm32-unknown-unknown
-      working-directory: ./UniGroth
-
-    - name: Test verifier generators
-      run: cargo test --locked --features solidity --test solidity_verifier
-      working-directory: ./UniGroth
-      env:
-        UNIGROTH_EVM_FIXTURE_DIR: tests/evm/fixture
-
-    - uses: actions/setup-node@v4
-      with:
-        node-version: 22
-
-    - name: Run the generated Solidity verifier in an EVM
-      run: npm ci && node run.mjs fixture
-      working-directory: ./UniGroth/tests/evm
+        key: ${{ runner.os }}-${{ matrix.name }}-${{ hashFiles('UniGroth/Cargo.lock') }}
+    - run: ${{ matrix.run }}
 
   # A new user gets neither our Cargo.lock nor workspace settings.
   fresh_consumer:
