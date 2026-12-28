@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Ceremony tool** — new `ceremony` binary (feature `auth-bin`) runs a multi-party Phase 2 for the auth circuit: `new`, `contribute`, `beacon`, `verify`, `verify-beacon`, `export`.
+- **`.ptau` import** — new `ptau` feature and `ptau::read_ptau` read snarkjs BN254 Powers of Tau files. Files with no contributions are rejected.
+- **Ceremony verifiers (panic)** — `verify_transcript` and `verify_contribution` return `false` for parameters with missing points; they used to panic.
+- **CI** — fuzzes the decoders and verifiers, audits dependencies, and runs Clippy on every feature and target.
 - **Stub modules removed (breaking)** — `pq_inner`, `transparent`, `sap`, `gadgets` and `recursion` are gone, with `config::DOMAIN_RECURSION_CHAIN`. They were behind `experimental` and did not do what their names said: `pq_inner` proofs could be forged for any statement, `gadgets` generated no constraints, and `recursion` did not verify inner proofs.
 - **Auth circuit (breaking)** — `mimc_hash` adds its inputs to the output. Without that the rounds could be run backwards from any output, giving preimages and collisions when both inputs are free. `AuthCircuit` fixes one input and was not exploitable, but it uses the same hash, so every auth key, commitment and nullifier changes: rerun `auth_setup` and re-register commitments. The circuit also needs 2 constraints per round instead of 3.
 - **arkworks 0.6 from crates.io (breaking)** — replaces unpinned git dependencies, which left new users with a mix of arkworks versions that could not build. `config::ARKWORKS_ALGEBRA_REV` is removed; generated WASM verifier crates use the 0.6 releases. Requires Rust 1.88.

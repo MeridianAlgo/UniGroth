@@ -93,8 +93,10 @@ experimental = []
 solidity = ["std", "ark-bn254"]  # Solidity verifier contract generation
 # Feature enabling the compare binary's extra dependencies
 compare = ["std", "ark-bn254", "ark-groth16"]
-# Feature enabling the auth_setup binary's extra dependencies
-auth-bin = ["std", "ark-bn254", "ark-std/getrandom"]
+# Reader for snarkjs Powers of Tau files
+ptau = ["std", "ark-bn254"]
+# Feature enabling the auth_setup and ceremony binaries' extra dependencies
+auth-bin = ["ptau", "ark-std/getrandom"]
 
 [[bin]]
 name = "compare"
@@ -104,6 +106,11 @@ required-features = ["compare"]
 [[bin]]
 name = "auth_setup"
 path = "src/bin/auth_setup.rs"
+required-features = ["auth-bin"]
+
+[[bin]]
+name = "ceremony"
+path = "src/bin/ceremony.rs"
 required-features = ["auth-bin"]
 
 [[bench]]

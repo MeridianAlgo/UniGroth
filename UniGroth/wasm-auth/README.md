@@ -25,7 +25,24 @@ cargo run --release --features auth-bin --bin auth_setup -- --out keys/
 ```
 
 Setup randomness comes from the OS CSPRNG and is never written to disk.
-For production, prefer a multi-party ceremony over a single machine.
+Whoever runs this could keep the randomness and forge proofs, so use it for
+development only.
+
+For production, run a ceremony. It is safe if one contributor was honest:
+
+```bash
+cargo build --release --features auth-bin --bin ceremony
+ceremony new pot12.ptau 0.bin                # coordinator
+ceremony contribute 0.bin 1.bin              # each participant, in turn
+ceremony beacon 1.bin final.bin <hex> 1024   # public randomness chosen in advance
+ceremony verify pot12.ptau final.bin         # anyone
+ceremony export pot12.ptau final.bin keys/   # writes pk.bin and vk.bin
+```
+
+`pot12.ptau` is a public BN254 Powers of Tau file with at least 2^11 powers.
+The tool checks that it is well formed, not who made it: compare its hash with
+the one its ceremony published. Each participant should publish the hash that
+`contribute` prints, and check that it appears in the output of `verify`.
 
 ## 2 — Build the WASM bundle
 

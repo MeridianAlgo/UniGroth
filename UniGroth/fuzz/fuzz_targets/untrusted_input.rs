@@ -5,7 +5,7 @@
 
 #![no_main]
 
-use std::sync::LazyLock;
+use std::{io::Cursor, sync::LazyLock};
 
 use ark_bn254::{Bn254, Fr, G1Affine, G2Affine};
 use ark_serialize::{CanonicalDeserialize, Compress, Validate};
@@ -18,6 +18,7 @@ use unigroth::{
     aggregation::verify_batch,
     key_compression::{verify_with_compressed_vk, CompressedVerifyingKey, VKOpeningProof},
     prepare_verifying_key,
+    ptau::read_ptau,
     universal_setup::{verify_delta_chain, DeltaContribution, Phase1Proof, UniversalParams},
     verify_public_input_pok, verifying_key_valid, Groth16, PreparedVerifyingKey, Proof, ProvingKey,
     PublicInputPoK, VerifyingKey,
@@ -116,6 +117,9 @@ fuzz_target!(|data: &[u8]| {
             {
                 let _ = verify_delta_chain(&base, &pk, &steps);
             }
+        },
+        7 => {
+            let _ = read_ptau(&mut Cursor::new(data), 2);
         },
         _ => {},
     }

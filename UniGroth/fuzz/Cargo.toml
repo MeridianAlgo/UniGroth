@@ -9,7 +9,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-unigroth = { path = ".." }
+unigroth = { path = "..", features = ["ptau"] }
 ark-bn254 = { version = "0.6", default-features = false, features = ["curve"] }
 ark-serialize = { version = "0.6", default-features = false }
 ark-std = { version = "0.6", features = ["std"] }
