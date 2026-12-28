@@ -12,15 +12,14 @@
 //!
 //! The [`ZkvmConstraintBuilder`] generates constraint batches for each step:
 //! - **ALU ops** (ADD, SUB, AND, OR, XOR, SHL, SHR): range checks on inputs/outputs
-//! - **Memory ops** (LW, SW): MemoryAccessGadget + range-checked address
+//! - **Memory ops** (LW, SW): memory consistency check + range-checked address
 //! - **Branch ops** (BEQ, BNE, BLT, BGE): equality/comparison constraints
 //! - **Jump ops** (JAL, JALR): PC-update constraints
 //!
 //! ## zkEVM / zkVM readiness
 //!
-//! The memory access model uses the sorted-difference argument from
-//! [`crate::gadgets::MemoryAccessGadget`], compatible with zkEVM memory
-//! consistency proofs.
+//! The memory access model is a sorted-difference argument, the approach
+//! zkEVM memory consistency proofs use.
 
 use ark_std::{format, string::String, vec::Vec};
 

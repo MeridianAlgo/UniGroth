@@ -18,10 +18,6 @@ use unigroth::{
         GpuMsmDispatcher, PolymathCompressor, ProverProfile,
     },
     plonkish::{plonkish_to_r1cs_constraints, PlonkishConstraintSystem},
-    pq_inner::{
-        aggregate_pq_proofs, prove_pq, verify_pq, BiniusProver, HybridProver, Plonky3Prover,
-        PqConfig, PqInnerProver, PqProof, PqScheme,
-    },
 };
 
 // from groth16_comparison.rs
@@ -126,58 +122,6 @@ fn compare_folding_ivc_unigroth_exclusive() {
     println!("  Relaxed R1CS: A(z)*B(z) = mu*C(z) + e verified per-constraint");
     println!("  KZG witness commitment linearity check");
     println!("  ark-groth16: NO folding, NO IVC, NO recursion");
-}
-
-// from groth16_comparison.rs
-// ─── 8. Post-Quantum Path: SHA-256-Backed Provers ───────────────────────────
-
-#[test]
-fn compare_pq_path_unigroth_exclusive() {
-    let witness = b"secret_witness_data_for_comparison_test";
-    let public_inputs = b"public_statement";
-
-    for scheme in [
-        ug::pq_inner::PqScheme::Binius,
-        ug::pq_inner::PqScheme::Plonky3,
-        ug::pq_inner::PqScheme::Hybrid,
-    ] {
-        let config = ug::pq_inner::PqConfig::new(scheme.clone());
-        let proof = ug::pq_inner::prove_pq(&config, witness, public_inputs);
-
-        // Must verify with correct inputs
-        assert!(
-            ug::pq_inner::verify_pq(&config, &proof, public_inputs),
-            "{:?} proof must verify",
-            scheme
-        );
-
-        // Must reject wrong inputs (public input binding)
-        assert!(
-            !ug::pq_inner::verify_pq(&config, &proof, b"wrong_inputs"),
-            "{:?} must reject wrong public inputs",
-            scheme
-        );
-
-        println!(
-            "  [{:?}] {} bytes, verified, wrong inputs rejected",
-            scheme,
-            proof.byte_len()
-        );
-    }
-
-    // PQ proof aggregation
-    let config = ug::pq_inner::PqConfig::new(ug::pq_inner::PqScheme::Binius);
-    let proofs: Vec<_> = (0..4)
-        .map(|i| ug::pq_inner::BiniusProver::prove(&config, &[i as u8; 64], b"agg"))
-        .collect();
-    let agg = ug::pq_inner::aggregate_pq_proofs(&proofs, &config);
-    assert!(!agg.is_empty());
-
-    println!("[POST-QUANTUM] UniGroth: SHA-256-backed PQ inner provers");
-    println!("  Binius (binary fields), Plonky3 (FRI), Hybrid (Plonky3+Groth16)");
-    println!("  Public input binding via SHA-256 commitment");
-    println!("  PQ proof aggregation via Merkle digest chains");
-    println!("  ark-groth16: NO post-quantum support (pairing-based only)");
 }
 
 // from groth16_comparison.rs
@@ -369,68 +313,6 @@ fn test_plonkish_full_pipeline() {
 
 // from full_pipeline_test.rs
 #[test]
-fn test_pq_inner_full_pipeline() {
-    println!("=== Post-Quantum Inner Prover Pipeline Test ===\n");
-
-    let witness = b"secret_witness_for_pq_pipeline_test";
-    let public_inputs = b"public_inputs";
-
-    // Test all three schemes
-    for scheme in [PqScheme::Binius, PqScheme::Plonky3, PqScheme::Hybrid] {
-        let config = PqConfig::new(scheme.clone());
-
-        let proof = prove_pq(&config, witness, public_inputs);
-        let valid = verify_pq(&config, &proof, public_inputs);
-        assert!(valid, "{:?} prove/verify must succeed", config.scheme);
-
-        // Verify that wrong public inputs are rejected
-        assert!(
-            !verify_pq(&config, &proof, b"wrong_inputs"),
-            "{:?} must reject wrong public inputs",
-            config.scheme
-        );
-
-        println!(
-            "[{:?}] proof: {} bytes, verified: {}",
-            config.scheme,
-            proof.byte_len(),
-            valid
-        );
-    }
-
-    // Aggregation
-    let config = PqConfig::new(PqScheme::Binius);
-    let proofs: Vec<_> = (0..8)
-        .map(|i| BiniusProver::prove(&config, &[i as u8; 64], b"agg_inputs"))
-        .collect();
-    let agg = aggregate_pq_proofs(&proofs, &config);
-    println!(
-        "\n[Aggregation] {} Binius proofs → {} byte aggregate",
-        proofs.len(),
-        agg.len()
-    );
-
-    // Size comparison
-    println!("\n[Size Comparison at 128-bit security]");
-    println!(
-        "  Binius:      {} bytes",
-        BiniusProver::prove(&PqConfig::new(PqScheme::Binius), witness, public_inputs).byte_len()
-    );
-    println!(
-        "  Plonky3:     {} bytes",
-        Plonky3Prover::prove(&PqConfig::new(PqScheme::Plonky3), witness, public_inputs).byte_len()
-    );
-    println!(
-        "  Hybrid:      {} bytes",
-        HybridProver::prove(&PqConfig::new(PqScheme::Hybrid), witness, public_inputs).byte_len()
-    );
-    println!("  Groth16 SE:  ~160 bytes (pairing-based, not PQ)");
-
-    println!("\n=== Post-Quantum Pipeline: ALL PASS ===");
-}
-
-// from full_pipeline_test.rs
-#[test]
 fn test_optimization_pipeline() {
     use ark_poly::GeneralEvaluationDomain;
 
@@ -506,45 +388,4 @@ fn test_optimization_pipeline() {
     assert!(speedup > 2.0);
 
     println!("\n=== Optimization Pipeline: ALL PASS ===");
-}
-
-// from red_team.rs
-/// Documents a known limitation: the hash-based "PQ" inner proofs prove nothing.
-/// Anyone can fabricate an accepted proof for arbitrary public inputs without a witness.
-#[test]
-fn pq_inner_proofs_are_forgeable_by_design() {
-    use sha2::{Digest, Sha256};
-    let cfg = PqConfig::new(PqScheme::Binius);
-    let public = b"any statement the attacker likes";
-
-    let commitment = [0xAAu8; 32]; // arbitrary, no witness behind it
-    let mut h = Sha256::new();
-    h.update(b"pub_bind");
-    h.update([0x01]);
-    h.update(commitment);
-    h.update((public.len() as u64).to_le_bytes());
-    h.update(public);
-    let pub_bind = h.finalize();
-
-    let mut body = Vec::new();
-    for counter in 0u32..6 {
-        body.extend_from_slice(
-            &Sha256::new()
-                .chain_update(commitment)
-                .chain_update(counter.to_le_bytes())
-                .finalize(),
-        );
-    }
-    let mut bytes = commitment.to_vec();
-    bytes.extend_from_slice(&pub_bind);
-    bytes.extend_from_slice(&body[..192]);
-
-    let forged = PqProof {
-        bytes,
-        scheme: PqScheme::Binius,
-    };
-    assert!(
-        verify_pq(&cfg, &forged, public),
-        "forgery accepted: verify_pq is tamper-evidence only"
-    );
 }

@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/tests-316%20Rust%20%2B%207%20JS-brightgreen" alt="Tests">
+  <img src="https://github.com/MeridianAlgo/UniGroth/actions/workflows/rust.yml/badge.svg?branch=main" alt="CI">
   <img src="https://img.shields.io/badge/clippy-0%20warnings-brightgreen" alt="Clippy">
   <img src="https://img.shields.io/badge/rust-stable%201.88%2B-orange" alt="Rust">
   <img src="https://img.shields.io/badge/license-MIT%2FApache--2.0-blue" alt="License">
@@ -172,13 +172,10 @@ These compile, are tested, and are useful for experiments. **Do not rely on them
 | `security` | Subversion-ZK rerandomization and a security report. Groth16 proofs are rerandomizable, so simulation-extractability is not provided; put the context (sender, nonce) in a public input if replay matters. |
 | `folding` | The decision predicate trusts a prover-supplied error vector. |
 | `commitment` FRI | Does not check folding consistency, so it is not a low-degree test. |
-| `pq_inner` | SHA-256 binding scaffold. Anyone can build an accepted "proof" for any statement. Not post-quantum secure. |
-| `recursion` | Hash-linked audit chain; does not verify inner proofs. |
 | `mpc` | Share tags are unkeyed checksums, not authentication. |
-| `sap` | Delegates to the standard QAP reduction (the earlier SAP map dropped constraints). |
 | `lookup`, `lasso` | Lookup arguments; challenges must come from Fiat-Shamir or the verifier. |
 
-See [docs/post-quantum.md](docs/post-quantum.md) for why nothing here is post-quantum.
+Nothing here is post-quantum: Groth16 relies on pairings, which a large quantum computer would break.
 
 ## Security
 
