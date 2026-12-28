@@ -26,9 +26,6 @@ macro_rules! serde_via_canonical {
     };
 }
 
-#[cfg(feature = "serde")]
-use serde_via_canonical;
-
 /// A proof in the Groth16 SNARK.
 #[derive(Clone, Debug, PartialEq, Eq, CanonicalSerialize, CanonicalDeserialize)]
 pub struct Proof<E: Pairing> {

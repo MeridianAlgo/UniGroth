@@ -70,7 +70,7 @@ pub fn streaming_msm<G: CurveGroup>(
 
     let n = bases.len();
     let chunk_size = config.chunk_size.min(n).max(1);
-    let num_chunks = (n + chunk_size - 1) / chunk_size;
+    let num_chunks = n.div_ceil(chunk_size);
     let scalar_bytes = std::mem::size_of::<G::ScalarField>();
     let base_bytes = std::mem::size_of::<G::Affine>();
     let peak_memory = chunk_size * (scalar_bytes + base_bytes);
@@ -114,7 +114,7 @@ where
 {
     let n = bases.len().min(witness.len());
     let chunk_size = config.chunk_size.min(n).max(1);
-    let num_chunks = (n + chunk_size - 1) / chunk_size;
+    let num_chunks = n.div_ceil(chunk_size);
 
     let mut accumulator = G::zero();
 
@@ -152,7 +152,7 @@ pub fn estimate_peak_memory(
         } else {
             0.0
         },
-        num_chunks: (num_constraints + chunk - 1) / chunk,
+        num_chunks: num_constraints.div_ceil(chunk),
     }
 }
 

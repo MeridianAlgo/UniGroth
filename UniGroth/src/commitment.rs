@@ -112,7 +112,7 @@ impl FriConfig {
             "blowup_factor must be a power of two"
         );
         let log2_blowup = blowup_factor.trailing_zeros() as usize;
-        let num_queries = (security_bits + log2_blowup - 1) / log2_blowup; // ceil division
+        let num_queries = security_bits.div_ceil(log2_blowup);
         Self {
             security_bits,
             blowup_factor,
