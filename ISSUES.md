@@ -26,7 +26,7 @@ From a review of v0.9.0 on 2026-12-27. Within each table, order is rough priorit
 | M9 | The roadmap and post-quantum doc claimed features and security that do not exist. | Rewrite | Done |
 | M10 | 128-bit security is claimed whatever the curve; BN254 is about 100 bits. | Say so in the docs and in the printed report | Done |
 | M11 | `rand` 0.8.5 and `crossbeam-epoch` 0.9.18 have security advisories. | Update the lockfile | Done, needs CI |
-| M12 | `main` has no classic branch protection. | Require CI to pass | Open; needs the owner |
+| M12 | The ruleset on `main` limits who can update it but does not require CI to pass. | Add the CI jobs as required status checks | Open; needs the owner |
 
 ## Low
 
