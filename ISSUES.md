@@ -6,7 +6,7 @@ From a review of v0.9.0 on 2026-12-27. Within each table, order is rough priorit
 
 | # | Issue | Fix | Status |
 |---|---|---|---|
-| H1 | **The README install snippet probably does not build.** arkworks comes from unpinned git links; upstream is now 0.6.0. A fresh consumer resolves a mix of 0.5 and 0.6 with up to three copies of `ark-ff`, because `Cargo.lock` and `[patch]` do not reach dependents. | Move to the 0.6 crates.io releases, delete `[patch]`, set `rust-version` to 1.89, build a fresh consumer in CI | Open |
+| H1 | **The README install snippet probably does not build.** arkworks comes from unpinned git links; upstream is now 0.6.0. A fresh consumer resolves a mix of 0.5 and 0.6 with up to three copies of `ark-ff`, because `Cargo.lock` and `[patch]` do not reach dependents. | Move to the 0.6 crates.io releases, delete `[patch]`, set `rust-version`, build a fresh consumer in CI | Done, needs CI |
 | H2 | **`mimc_hash` is not collision-resistant for two free inputs.** It has no feed-forward, so the rounds run backwards from any output. `AuthCircuit` is not affected: it fixes the second input. | Add the inputs to the output, in the function and the circuit. Breaks auth keys, commitments and nullifiers | Open; warning added to the docs |
 | H3 | **Private vulnerability reporting is off**, though the README tells people to use it. | GitHub → Settings → Security | Open; needs the owner |
 | H4 | No MIT license file; GitHub detects no license; `verifier.sol` is GPL-3.0 and `package.json` said ISC. | Add the files, state the exception | Done |
@@ -32,7 +32,7 @@ From a review of v0.9.0 on 2026-12-27. Within each table, order is rough priorit
 
 | # | Issue | Fix | Status |
 |---|---|---|---|
-| L1 | `rust-version = "1.70"` is wrong; locked dependencies need up to 1.88. | Set with H1; README badge corrected | Partly done |
+| L1 | `rust-version = "1.70"` is wrong; locked dependencies need up to 1.88. | Set to 1.88 with H1 | Done |
 | L2 | `derivative` is unmaintained (through arkworks). | Recheck after H1 | Open |
 | L3 | Dependabot config was in a folder GitHub ignores. | Move it | Done |
 | L4 | GitHub Actions versions are old (`actions/cache@v3`, Node 20). | Dependabot will now propose updates | Open |

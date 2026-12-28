@@ -73,6 +73,31 @@ jobs:
         key: ${{ runner.os }}-${{ matrix.name }}-${{ hashFiles('UniGroth/Cargo.lock') }}
     - run: ${{ matrix.run }}
 
+  # A new user gets neither our Cargo.lock nor workspace settings.
+  fresh_consumer:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: dtolnay/rust-toolchain@stable
+    - name: Build and run a new project that depends on unigroth
+      run: |
+        mkdir -p "$RUNNER_TEMP/consumer/src"
+        cp UniGroth/tests/consumer/quickstart.rs "$RUNNER_TEMP/consumer/src/main.rs"
+        cd "$RUNNER_TEMP/consumer"
+        cat > Cargo.toml <<EOF
+        [package]
+        name = "consumer"
+        version = "0.1.0"
+        edition = "2021"
+        [dependencies]
+        unigroth = { path = "$GITHUB_WORKSPACE/UniGroth" }
+        ark-bn254 = "0.6"
+        ark-relations = "0.6"
+        ark-snark = "0.6"
+        ark-std = { version = "0.6", features = ["getrandom"] }
+        EOF
+        cargo run
+
   js_tests:
     runs-on: ubuntu-latest
     steps:

@@ -13,13 +13,13 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 unigroth = { path = "..", default-features = false, features = ["std"] }
 
-ark-bn254 = { git = "https://github.com/arkworks-rs/algebra.git", default-features = false, features = ["curve"] }
-ark-ff = { git = "https://github.com/arkworks-rs/algebra.git", default-features = false }
-ark-ec = { git = "https://github.com/arkworks-rs/algebra.git", default-features = false }
-ark-serialize = { git = "https://github.com/arkworks-rs/algebra.git", default-features = false }
-ark-snark = { git = "https://github.com/arkworks-rs/snark.git", default-features = false }
-ark-std = { version = "0.5.0", default-features = false, features = ["std"] }
-ark-relations = { git = "https://github.com/arkworks-rs/snark.git", default-features = false }
+ark-bn254 = { version = "0.6", default-features = false, features = ["curve"] }
+ark-ff = { version = "0.6", default-features = false }
+ark-ec = { version = "0.6", default-features = false }
+ark-serialize = { version = "0.6", default-features = false }
+ark-snark = { version = "0.6", default-features = false }
+ark-std = { version = "0.6", default-features = false, features = ["std"] }
+ark-relations = { version = "0.6", default-features = false }
 
 wasm-bindgen = "0.2"
 getrandom = { version = "0.2", features = ["js"] }
@@ -32,4 +32,3 @@ default = ["panic-hook"]
 panic-hook = ["dep:console_error_panic_hook"]
 
 # Profiles come from the workspace root; cargo ignores them in members.
-# Workspace member: inherits [patch.crates-io] from ../Cargo.toml
