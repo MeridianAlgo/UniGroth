@@ -88,12 +88,12 @@ impl<'a, F: PrimeField> ConstraintSynthesizer<F> for MiMCDemo<'a, F> {
             self.output.ok_or(SynthesisError::AssignmentMissing)
         })?;
 
-        for i in 0..MIMC_ROUNDS {
+        for &c in self.constants {
             // tmp = (xL + Ci)^2
-            let tmp = (&xl + self.constants[i]).square()?;
+            let tmp = (&xl + c).square()?;
 
             // new_xL = xR + (xL + Ci)^3
-            let new_xl = tmp * (&xl + self.constants[i]) + xr;
+            let new_xl = tmp * (&xl + c) + xr;
 
             // xR = xL
             xr = xl;
