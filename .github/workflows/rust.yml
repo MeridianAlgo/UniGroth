@@ -34,7 +34,7 @@ jobs:
         - name: clippy
           run: cargo clippy --locked -- -D warnings
         - name: clippy all features
-          run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+          run: cargo clippy --locked --keep-going --workspace --all-targets --all-features -- -D warnings
         - name: test
           run: cargo test --workspace --locked
         - name: test experimental
