@@ -8,7 +8,7 @@ From a review of v0.9.0 on 2026-12-27. Within each table, order is rough priorit
 |---|---|---|---|
 | H1 | **The README install snippet probably does not build.** arkworks comes from unpinned git links; upstream is now 0.6.0. A fresh consumer resolves a mix of 0.5 and 0.6 with up to three copies of `ark-ff`, because `Cargo.lock` and `[patch]` do not reach dependents. | Move to the 0.6 crates.io releases, delete `[patch]`, set `rust-version`, build a fresh consumer in CI | Done |
 | H2 | **`mimc_hash` is not collision-resistant for two free inputs.** It has no feed-forward, so the rounds run backwards from any output. `AuthCircuit` is not affected: it fixes the second input. | Add the inputs to the output, in the function and the circuit. Breaks auth keys, commitments and nullifiers | Done |
-| H3 | **Private vulnerability reporting is off**, though the README tells people to use it. | GitHub → Settings → Security | Open; needs the owner |
+| H3 | **Private vulnerability reporting is off**, though the README tells people to use it. | GitHub → Settings → Security | Done |
 | H4 | No MIT license file; GitHub detects no license; `verifier.sol` is GPL-3.0 and `package.json` said ISC. | Add the files, state the exception | Done |
 
 ## Medium
@@ -26,7 +26,7 @@ From a review of v0.9.0 on 2026-12-27. Within each table, order is rough priorit
 | M9 | The roadmap and post-quantum doc claimed features and security that do not exist. | Rewrite | Done |
 | M10 | 128-bit security is claimed whatever the curve; BN254 is about 100 bits. | Say so in the docs and in the printed report | Done |
 | M11 | `rand` 0.8.5 and `crossbeam-epoch` 0.9.18 have security advisories. | Update the lockfile | Done |
-| M12 | The ruleset on `main` limits who can update it but does not require CI to pass. | Add the CI jobs as required status checks | Open; needs the owner |
+| M12 | The ruleset on `main` has a required-checks rule, but its list of checks is empty, so a failing PR can still be merged. | Add the CI jobs to the list | Open; needs the owner |
 
 ## Low
 

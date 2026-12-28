@@ -57,7 +57,7 @@ cargo test --workspace
 
 ```toml
 [dependencies]
-unigroth = { git = "https://github.com/MeridianAlgo/UniGroth.git" }
+unigroth = { git = "https://github.com/MeridianAlgo/UniGroth.git", tag = "v0.10.0" }
 ```
 
 ```rust
@@ -178,6 +178,8 @@ These compile, are tested, and are useful for experiments. **Do not rely on them
 Nothing here is post-quantum: Groth16 relies on pairings, which a large quantum computer would break.
 
 ## Security
+
+v0.10.0 fixes two panics on malformed ceremony files, makes `mimc_hash` one-way when both inputs are free, removes five stub modules (one produced forgeable proofs), and adds fuzzing and dependency audits in CI. Auth-circuit keys and commitments from v0.9.0 must be regenerated.
 
 v0.9.0 follows three red-team passes. On top of v0.8.0 it fixes a KZG SRS check that accepted tampered transcripts, a Solidity generator that emitted unusable keys, and the remaining items in the [CHANGELOG](UniGroth/CHANGELOG.md); auth-circuit keys and commitments from v0.8.0 must be regenerated.
 

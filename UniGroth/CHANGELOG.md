@@ -1,6 +1,8 @@
 # CHANGELOG
 
-## Unreleased
+## UniGroth v0.10.0 (December 2026) — installable, fuzzed, and a real ceremony tool
+
+Breaking changes are marked **(breaking)**. Auth-circuit keys, commitments and nullifiers made with v0.9.0 do not work with v0.10.0.
 
 - **Ceremony tool** — new `ceremony` binary (feature `auth-bin`) runs a multi-party Phase 2 for the auth circuit: `new`, `contribute`, `beacon`, `verify`, `verify-beacon`, `export`.
 - **`.ptau` import** — new `ptau` feature and `ptau::read_ptau` read snarkjs BN254 Powers of Tau files. Files with no contributions are rejected.
@@ -13,9 +15,9 @@
 - **Features (breaking)** — removed `universal`, `sap`, `gpu` and `wasm`, which enabled nothing.
 - **Circuit builder** — `CircuitStats::total_constraints` counts every emitted constraint, not only additions and multiplications.
 - **`no_std`** — builds again: `batch` imports `String` and `format!` from `ark_std`, and `SecurityReport::print` needs the `std` feature.
-- **Docs** — Post-quantum doc and roadmap rewritten to match the code. Benchmarks lead with CI numbers.
+- **Docs** — Roadmap rewritten to match the code; the post-quantum doc went with the module it described. Benchmarks lead with CI numbers.
 - **CI** — builds and runs the README example as a new project; tests `r1cs` and `serde`; checks the binaries, `no_std` and the WASM target. Dependabot config moved to where GitHub reads it.
-- **Dependencies** — `rand` 0.8.8, `crossbeam-epoch` 0.9.21, `circomlibjs` 0.2.0 (security advisories).
+- **Dependencies** — `rand` 0.8.8, `crossbeam-epoch` 0.9.21, `serde_json` 1.0.157, `circomlibjs` 0.2.0 (security advisories).
 - **Licensing** — added the missing MIT license file.
 
 ## UniGroth v0.9.0 (November 2026) — red-team hardening and simplification
