@@ -172,7 +172,6 @@ These compile, are tested, and are useful for experiments. **Do not rely on them
 | `security` | Subversion-ZK rerandomization and a security report. Groth16 proofs are rerandomizable, so simulation-extractability is not provided; put the context (sender, nonce) in a public input if replay matters. |
 | `folding` | The decision predicate trusts a prover-supplied error vector. |
 | `commitment` FRI | Does not check folding consistency, so it is not a low-degree test. |
-| `mpc` | Share tags are unkeyed checksums, not authentication. |
 | `lookup`, `lasso` | Lookup arguments; challenges must come from Fiat-Shamir or the verifier. |
 
 Nothing here is post-quantum: Groth16 relies on pairings, which a large quantum computer would break.

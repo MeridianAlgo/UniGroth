@@ -20,7 +20,7 @@
 //!
 //! ## Experimental modules
 //!
-//! Folding, FRI/IPA commitments, MPC, lookups, Plonkish gates, zkVM and the
+//! Folding, FRI/IPA commitments, lookups, Plonkish gates and the
 //! prover-optimization experiments are behind the `experimental` feature.
 //! Several are scaffolds with known soundness gaps; each module documents its
 //! limits. Do not use them for anything that needs security.
@@ -146,10 +146,6 @@ pub mod commitment;
 #[cfg(feature = "experimental")]
 pub mod folding;
 
-/// Experimental: custom gate constraint counts.
-#[cfg(feature = "experimental")]
-pub mod gates;
-
 /// Experimental: Lasso-style sumcheck lookups (verifier sees all queries).
 #[cfg(feature = "experimental")]
 pub mod lasso;
@@ -157,10 +153,6 @@ pub mod lasso;
 /// Experimental: Plookup / LogUp reference identities (verifier sees all queries).
 #[cfg(feature = "experimental")]
 pub mod lookup;
-
-/// Experimental: additive / Shamir witness sharing. Tags are unkeyed.
-#[cfg(feature = "experimental")]
-pub mod mpc;
 
 /// Experimental: prover-optimization experiments (Dynark FFT, CSR, caches).
 #[cfg(feature = "experimental")]
@@ -173,10 +165,6 @@ pub mod plonkish;
 /// Experimental: streaming MSM and memory estimates.
 #[cfg(feature = "experimental")]
 pub mod streaming;
-
-/// Experimental: RISC-V trace-to-constraint scaffolding.
-#[cfg(feature = "experimental")]
-pub mod zkvm;
 
 #[cfg(test)]
 mod test;
