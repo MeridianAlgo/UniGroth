@@ -136,13 +136,11 @@ pub mod serde_compat;
 
 // ─── Experimental (feature `experimental`; see crate docs) ───────────────────
 
-/// Experimental: FRI and IPA polynomial commitments. FRI does not check
-/// folding consistency, so it is not a low-degree test.
+/// Experimental: the FRI low-degree test and IPA polynomial commitments.
 #[cfg(feature = "experimental")]
 pub mod commitment;
 
-/// Experimental: folding / IVC. The decision predicate trusts a
-/// prover-supplied error vector.
+/// Experimental: Nova-style folding for relaxed R1CS. Not zero-knowledge, not IVC.
 #[cfg(feature = "experimental")]
 pub mod folding;
 

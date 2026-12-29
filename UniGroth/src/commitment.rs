@@ -3,7 +3,8 @@
 //! Implements two transparent (no trusted setup) polynomial commitment schemes:
 //!
 //! - **FRI** (Fast Reed-Solomon IOP of Proximity): Hash-based, plausibly
-//!   post-quantum, O(log² n) proofs.  Uses Merkle trees over SHA-256.
+//!   post-quantum, O(log² n) proofs.  Uses Merkle trees over SHA-256. This is
+//!   a low-degree test only: it does not open the polynomial at a point.
 //! - **IPA** (Inner Product Argument): Pedersen-commitment based (Halo2 /
 //!   Bulletproofs style), O(log n) rounds, no pairing.
 //!
@@ -18,9 +19,11 @@
 //!
 //! let mut rng = StdRng::seed_from_u64(42);
 //! let cfg  = FriConfig::new(128, 4);
-//! let evals: Vec<Fr> = (0..16).map(|_| Fr::rand(&mut rng)).collect();
+//! // Degree below 4, evaluated on 16 points (blowup 4).
+//! let coeffs: Vec<Fr> = (0..4).map(|_| Fr::rand(&mut rng)).collect();
+//! let evals = Radix2EvaluationDomain::<Fr>::new(16).unwrap().fft(&coeffs);
 //! let comm  = fri_commit(&evals, &cfg);
-//! let proof = fri_prove(&evals, &cfg, &mut rng);
+//! let proof = fri_prove(&evals, &cfg);
 //! assert!(fri_verify(&comm, &proof, &cfg));
 //! ```
 //!
@@ -46,7 +49,8 @@
 //! ```
 
 use ark_ec::{AffineRepr, CurveGroup};
-use ark_ff::{Field, PrimeField, UniformRand};
+use ark_ff::{BigInteger, Field, PrimeField, UniformRand};
+use ark_poly::{EvaluationDomain, Radix2EvaluationDomain};
 use ark_serialize::CanonicalSerialize;
 use ark_std::{rand::RngCore, vec, vec::Vec};
 use sha2::{Digest, Sha256};
@@ -77,451 +81,322 @@ fn sha256(data: &[u8]) -> [u8; 32] {
     h.finalize().into()
 }
 
-/// Derive a field element from 32 raw bytes via `from_le_bytes_mod_order`.
-fn bytes_to_field<F: PrimeField>(bytes: &[u8; 32]) -> F {
-    F::from_le_bytes_mod_order(bytes)
-}
-
 // ─── Part 1: FRI ─────────────────────────────────────────────────────────────
 
-/// Configuration for the FRI polynomial commitment scheme.
-///
-/// Controls the security level, blowup factor, and number of soundness queries.
+/// Configuration for FRI.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct FriConfig {
     /// Target security level in bits (typically 128).
     pub security_bits: usize,
-    /// Ratio of evaluation domain size to polynomial degree (typically 4 or 8).
+    /// Domain size divided by the degree bound; a power of two ≥ 2.
     pub blowup_factor: usize,
-    /// Number of independent query paths generated per proof.
-    /// Derived as `security_bits / log2(blowup_factor)`.
+    /// Number of positions checked per proof.
     pub num_queries: usize,
-    /// Binary folding factor (always 2 in this implementation).
-    pub folding_factor: usize,
 }
 
 impl FriConfig {
-    /// Create a new `FriConfig` from security level and blowup factor.
+    /// Choose the query count for `security_bits`.
     ///
-    /// `num_queries` is set to `security_bits / log2(blowup_factor)`, which
-    /// gives the standard FRI soundness bound.
+    /// Each query catches a word far from every low-degree one with
+    /// probability about `1 − √ρ`, where `ρ = 1/blowup_factor`: the proven
+    /// Johnson-bound regime ([BCIKS20](https://eprint.iacr.org/2020/654)). That
+    /// needs twice the queries of the unproven "capacity" estimate.
+    ///
+    /// # Panics
+    /// If `blowup_factor` is not a power of two ≥ 2.
     pub fn new(security_bits: usize, blowup_factor: usize) -> Self {
-        assert!(blowup_factor >= 2, "blowup_factor must be at least 2");
         assert!(
-            blowup_factor.is_power_of_two(),
-            "blowup_factor must be a power of two"
+            blowup_factor >= 2 && blowup_factor.is_power_of_two(),
+            "blowup_factor must be a power of two of at least 2"
         );
         let log2_blowup = blowup_factor.trailing_zeros() as usize;
-        let num_queries = security_bits.div_ceil(log2_blowup);
         Self {
             security_bits,
             blowup_factor,
-            num_queries,
-            folding_factor: 2,
+            num_queries: (2 * security_bits).div_ceil(log2_blowup),
         }
     }
 
-    /// Estimate the proof size in bytes for a given polynomial degree.
-    ///
-    /// Each query path walks `log2(domain_size)` Merkle levels; each level
-    /// stores one 32-byte hash.  The formula is:
-    /// `num_queries * log2(degree * blowup_factor) * 32 + constant overhead`.
-    pub fn proof_size_estimate(&self, degree: usize) -> usize {
-        let domain_size = degree * self.blowup_factor;
-        let levels = (domain_size.next_power_of_two()).trailing_zeros() as usize;
-        // Per query: one field element per round + one auth-path hash per level per round
-        // rounds = levels, so roughly: num_queries * levels * 32
-        self.num_queries * levels * 32
+    /// Proof size in bytes for polynomials of degree below `degree_bound`,
+    /// with 32-byte field elements.
+    pub fn proof_size_estimate(&self, degree_bound: usize) -> usize {
+        let mut size = degree_bound.next_power_of_two() * self.blowup_factor;
+        let (mut per_query, mut roots) = (0, 0);
+        while size > self.blowup_factor {
+            let depth = (size / 2).trailing_zeros() as usize;
+            per_query += 2 * 32 + depth * 32;
+            roots += 32;
+            size /= 2;
+        }
+        self.num_queries * per_query + roots + 32
     }
 }
 
-/// A FRI commitment to a set of polynomial evaluations.
-///
-/// The commitment is the Merkle root of SHA-256 leaves over all evaluations.
-#[derive(Clone, Debug)]
+/// Commitment to a word: the evaluations of a polynomial over the subgroup of
+/// size `domain_size`, in natural order.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FriCommitment {
-    /// SHA-256 Merkle root of the evaluation vector.
+    /// Merkle root over the pairs `(f(x), f(−x))`.
     pub merkle_root: [u8; 32],
-    /// Number of evaluation points (size of the domain).
+    /// Number of evaluation points.
     pub domain_size: usize,
-    /// Claimed degree bound of the committed polynomial.
+    /// The claim: the polynomial has degree below this.
     pub degree_bound: usize,
 }
 
-/// A single query path in a FRI proof, proving consistency at one random index.
-#[derive(Clone, Debug)]
-pub struct FriQueryPath {
-    /// The starting leaf position within the initial evaluation domain.
-    pub position: usize,
-    /// Serialized field elements for each folding round at the queried position.
-    pub evaluations: Vec<[u8; 32]>,
-    /// Merkle authentication paths (one per folding round).
-    pub auth_paths: Vec<Vec<[u8; 32]>>,
+/// The two values that fold together at one position, with their Merkle path.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FriOpening<F: PrimeField> {
+    /// `f(x)` and `f(−x)`.
+    pub values: [F; 2],
+    /// Sibling hashes from the leaf up.
+    pub path: Vec<[u8; 32]>,
 }
 
-/// A complete FRI low-degree proof.
-#[derive(Clone, Debug)]
-pub struct FriProof {
-    /// One query path per soundness query.
-    pub query_paths: Vec<FriQueryPath>,
-    /// The final constant polynomial value (serialized field element).
-    pub final_poly: Vec<u8>,
-    /// Merkle root of the folded evaluation vector after each round.
-    pub round_commitments: Vec<[u8; 32]>,
+/// Proof that a committed word is close to a low-degree polynomial.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FriProof<F: PrimeField> {
+    /// Merkle root of each layer, starting with the commitment's.
+    pub roots: Vec<[u8; 32]>,
+    /// The constant that the last layer folds to.
+    pub final_value: F,
+    /// For each query, one opening per layer.
+    pub queries: Vec<Vec<FriOpening<F>>>,
 }
 
-// ─── Merkle tree helpers ──────────────────────────────────────────────────────
+fn fri_leaf<F: PrimeField>(values: &[F; 2]) -> [u8; 32] {
+    let mut data = vec![0u8];
+    data.extend(field_to_bytes(&values[0]));
+    data.extend(field_to_bytes(&values[1]));
+    sha256(&data)
+}
 
-/// Build a Merkle tree from a list of leaves (each a 32-byte hash).
-///
-/// The tree is stored as a flat array where index 0 is the root.
-/// Leaves start at index `next_power_of_two(n) - 1`.
-/// Returns `(tree, num_leaves_padded)`.
-fn build_merkle_tree(leaves: Vec<[u8; 32]>) -> (Vec<[u8; 32]>, usize) {
-    let n = leaves.len().next_power_of_two();
-    let size = 2 * n;
-    let mut tree = vec![[0u8; 32]; size];
-    // place leaves
-    for (i, leaf) in leaves.iter().enumerate() {
-        tree[n + i] = *leaf;
+fn fri_node(left: &[u8; 32], right: &[u8; 32]) -> [u8; 32] {
+    let mut data = [1u8; 65];
+    data[1..33].copy_from_slice(left);
+    data[33..].copy_from_slice(right);
+    sha256(&data)
+}
+
+/// The pair at `index`: `f(x)` and `f(−x)` sit half a domain apart.
+fn fri_pair<F: PrimeField>(evals: &[F], index: usize) -> [F; 2] {
+    [evals[index], evals[index + evals.len() / 2]]
+}
+
+/// Merkle tree over the pairs of a layer, as a heap: the root is at index 1.
+fn fri_tree<F: PrimeField>(evals: &[F]) -> Vec<[u8; 32]> {
+    let n = evals.len() / 2;
+    let mut tree = vec![[0u8; 32]; 2 * n];
+    for i in 0..n {
+        tree[n + i] = fri_leaf(&fri_pair(evals, i));
     }
-    // pad remaining leaf slots with zeros (already zero-initialized)
-    // build internal nodes bottom-up
     for i in (1..n).rev() {
-        let mut combined = [0u8; 64];
-        combined[..32].copy_from_slice(&tree[2 * i]);
-        combined[32..].copy_from_slice(&tree[2 * i + 1]);
-        tree[i] = sha256(&combined);
+        tree[i] = fri_node(&tree[2 * i], &tree[2 * i + 1]);
     }
-    (tree, n)
+    tree
 }
 
-/// Extract a Merkle authentication path for leaf at `index` (0-based among leaves).
-fn merkle_auth_path(tree: &[[u8; 32]], n: usize, index: usize) -> Vec<[u8; 32]> {
-    let mut path = Vec::new();
-    let mut pos = n + index; // absolute position in tree
-    while pos > 1 {
-        let sibling = if pos % 2 == 0 { pos + 1 } else { pos - 1 };
-        path.push(tree[sibling]);
-        pos /= 2;
-    }
-    path
+/// Fold `f(x) = g(x²) + x·h(x²)` to `g + r·h` at one point, given `1/x`.
+fn fri_fold<F: PrimeField>([pos, neg]: [F; 2], r: F, x_inv: F, half: F) -> F {
+    (pos + neg + r * (pos - neg) * x_inv) * half
 }
 
-/// Verify a Merkle authentication path.
-fn verify_merkle_path(
-    leaf: [u8; 32],
-    index: usize,
-    path: &[[u8; 32]],
-    root: [u8; 32],
-    n: usize, // number of padded leaves
-) -> bool {
-    let _ = n;
-    let mut current = leaf;
-    let mut idx = index;
-    for sibling in path {
-        let mut combined = [0u8; 64];
-        if idx % 2 == 0 {
-            combined[..32].copy_from_slice(&current);
-            combined[32..].copy_from_slice(sibling);
-        } else {
-            combined[..32].copy_from_slice(sibling);
-            combined[32..].copy_from_slice(&current);
+/// The evaluation domain, if the sizes make sense: at least one fold, and
+/// supported by the field.
+fn fri_domain<F: PrimeField>(size: usize, blowup: usize) -> Option<Radix2EvaluationDomain<F>> {
+    let valid = blowup >= 2 && blowup.is_power_of_two() && size.is_power_of_two() && size > blowup;
+    Radix2EvaluationDomain::new(size).filter(|d| valid && d.size() == size)
+}
+
+/// Running hash of everything the prover has sent.
+struct FriTranscript([u8; 32]);
+
+impl FriTranscript {
+    fn new<F: PrimeField>(domain_size: usize, config: &FriConfig) -> Self {
+        let mut data = crate::config::DOMAIN_FRI.to_vec();
+        for n in [domain_size, config.blowup_factor, config.num_queries] {
+            data.extend((n as u64).to_le_bytes());
         }
-        current = sha256(&combined);
-        idx /= 2;
+        data.extend(F::MODULUS.to_bytes_le());
+        Self(sha256(&data))
     }
-    current == root
-}
 
-/// Compute the Merkle root over a slice of field elements.
-///
-/// Each leaf is `SHA-256(serialize_compressed(eval))`.
-/// Internal nodes are `SHA-256(left_child || right_child)`.
-pub fn merkle_root_of<F: PrimeField>(evals: &[F]) -> [u8; 32] {
-    let leaves: Vec<[u8; 32]> = evals.iter().map(|e| sha256(&field_to_bytes(e))).collect();
-    let (tree, _) = build_merkle_tree(leaves);
-    tree[1] // root is at index 1
-}
+    fn absorb(&mut self, bytes: &[u8]) {
+        self.0 = sha256(&[&self.0[..], bytes].concat());
+    }
 
-// ─── FRI operations ───────────────────────────────────────────────────────────
+    /// Fold challenge from 64 hash bytes, so it is close to uniform.
+    fn challenge<F: PrimeField>(&self) -> F {
+        let lo = sha256(&[&self.0[..], b"fold0"].concat());
+        let hi = sha256(&[&self.0[..], b"fold1"].concat());
+        F::from_le_bytes_mod_order(&[lo, hi].concat())
+    }
 
-/// Commit to a polynomial given as its evaluation vector over a domain.
-///
-/// Returns a `FriCommitment` containing the Merkle root of the evaluations.
-pub fn fri_commit<F: PrimeField>(poly_evals: &[F], _config: &FriConfig) -> FriCommitment {
-    let domain_size = poly_evals.len();
-    // degree_bound is domain_size / blowup_factor, but we store domain_size here;
-    // the caller can compute degree_bound from domain_size / blowup_factor.
-    let degree_bound = domain_size;
-    let merkle_root = merkle_root_of(poly_evals);
-    FriCommitment {
-        merkle_root,
-        domain_size,
-        degree_bound,
+    /// Position of query `q` among `n` pairs; `n` is a power of two.
+    fn query(&self, q: usize, n: usize) -> usize {
+        let hash = sha256(&[&self.0[..], b"query", &(q as u64).to_le_bytes()].concat());
+        let mut word = [0u8; 8];
+        word.copy_from_slice(&hash[..8]);
+        (u64::from_le_bytes(word) & (n as u64 - 1)) as usize
     }
 }
 
-/// Fold a vector of evaluations by one binary FRI round.
+/// Commit to the evaluations of a polynomial over the subgroup of size
+/// `evals.len()`, claiming degree below `evals.len() / blowup_factor`.
 ///
-/// Given evaluations `f(ω^0), f(ω^1), ..., f(ω^{n-1})` and a random challenge
-/// `r`, produces the folded vector of length `n/2`:
-/// `new[i] = even[i] + r * odd[i]`
-/// where `even[i] = evals[2*i]` and `odd[i] = evals[2*i + 1]`.
-fn fri_fold<F: PrimeField>(evals: &[F], challenge: F) -> Vec<F> {
-    let n = evals.len();
+/// # Panics
+/// If `evals.len()` is not a power of two larger than the blowup factor, or is
+/// larger than the field's two-adic subgroup.
+pub fn fri_commit<F: PrimeField>(evals: &[F], config: &FriConfig) -> FriCommitment {
     assert!(
-        n >= 2 && n % 2 == 0,
-        "evaluation length must be even and >= 2"
+        fri_domain::<F>(evals.len(), config.blowup_factor).is_some(),
+        "unsupported FRI domain size"
     );
-    (0..n / 2)
-        .map(|i| evals[2 * i] + challenge * evals[2 * i + 1])
-        .collect()
-}
-
-/// Derive a Fiat-Shamir challenge field element from a commitment root and round index.
-fn fri_challenge<F: PrimeField>(root: &[u8; 32], round: usize) -> F {
-    let mut data = [0u8; 40];
-    data[..32].copy_from_slice(root);
-    data[32..40].copy_from_slice(&(round as u64).to_le_bytes());
-    let hash = sha256(&data);
-    bytes_to_field(&hash)
-}
-
-/// Derive a Fiat-Shamir query index from a commitment root and query index.
-fn fri_query_index(root: &[u8; 32], query: usize, domain_size: usize) -> usize {
-    let mut data = [0u8; 48];
-    data[..32].copy_from_slice(root);
-    data[32..40].copy_from_slice(&(query as u64).to_le_bytes());
-    data[40..48].copy_from_slice(&(domain_size as u64).to_le_bytes());
-    let hash = sha256(&data);
-    // Use the first 8 bytes as a u64 then take mod domain_size
-    let idx = u64::from_le_bytes(hash[..8].try_into().unwrap()) as usize;
-    idx % domain_size
-}
-
-/// Generate a FRI low-degree proof for a polynomial given as its evaluation vector.
-///
-/// Simulates the FRI folding protocol:
-/// 1. Commit to each round's evaluations (Merkle root).
-/// 2. Derive Fiat-Shamir challenges.
-/// 3. Fold evaluations by one binary step per round until degree 0.
-/// 4. Sample `config.num_queries` random leaf positions and output
-///    the evaluation + Merkle authentication path at each round for each query.
-pub fn fri_prove<F: PrimeField>(
-    poly_evals: &[F],
-    config: &FriConfig,
-    rng: &mut impl RngCore,
-) -> FriProof {
-    let _ = rng; // Fiat-Shamir; rng is accepted for API consistency but not used
-    let mut current_evals = poly_evals.to_vec();
-
-    // ── Round commitments and challenges ──
-    let mut round_commitments: Vec<[u8; 32]> = Vec::new();
-    let mut round_challenges: Vec<F> = Vec::new();
-    // each entry holds the full Merkle tree for that round
-    let mut round_trees: Vec<(Vec<[u8; 32]>, usize)> = Vec::new();
-    // evaluations at the start of each round (before folding)
-    let mut round_evals: Vec<Vec<F>> = Vec::new();
-
-    // initial commitment
-    let initial_leaves: Vec<[u8; 32]> = current_evals
-        .iter()
-        .map(|e| sha256(&field_to_bytes(e)))
-        .collect();
-    let (initial_tree, initial_n) = build_merkle_tree(initial_leaves);
-    let initial_root = initial_tree[1];
-    round_commitments.push(initial_root);
-    round_trees.push((initial_tree, initial_n));
-    round_evals.push(current_evals.clone());
-
-    // Fold until length 1 (constant polynomial)
-    let mut round = 0usize;
-    while current_evals.len() > 1 {
-        // Fiat-Shamir challenge from the current round root
-        let chal: F = fri_challenge(&round_commitments[round], round);
-        round_challenges.push(chal);
-
-        current_evals = fri_fold(&current_evals, chal);
-
-        // Build Merkle tree for folded evaluations
-        let leaves: Vec<[u8; 32]> = current_evals
-            .iter()
-            .map(|e| sha256(&field_to_bytes(e)))
-            .collect();
-        let (tree, n) = build_merkle_tree(leaves);
-        let root = tree[1];
-        round_commitments.push(root);
-        round_trees.push((tree, n));
-        round_evals.push(current_evals.clone());
-
-        round += 1;
+    FriCommitment {
+        merkle_root: fri_tree(evals)[1],
+        domain_size: evals.len(),
+        degree_bound: evals.len() / config.blowup_factor,
     }
+}
 
-    // final_poly is the single remaining element (the constant)
-    let final_poly = field_to_bytes(&current_evals[0]);
-    let num_rounds = round_challenges.len(); // number of folding rounds performed
+/// Prove that `evals` is close to a polynomial of degree below
+/// `evals.len() / blowup_factor`. If it is not, the proof does not verify.
+///
+/// Not zero-knowledge: queries reveal evaluations.
+///
+/// # Panics
+/// As [`fri_commit`].
+pub fn fri_prove<F: PrimeField>(evals: &[F], config: &FriConfig) -> FriProof<F> {
+    let domain =
+        fri_domain::<F>(evals.len(), config.blowup_factor).expect("unsupported FRI domain size");
+    let half = F::from(2u64).inverse().expect("odd characteristic");
+    let mut transcript = FriTranscript::new::<F>(evals.len(), config);
+    let mut generator_inv = domain.group_gen_inv();
+    let mut evals = evals.to_vec();
+    let mut layers = Vec::new();
 
-    // ── Generate query paths ──
-    // The query set is derived from the final commitment (Fiat-Shamir) so the
-    // verifier can reproduce them without interaction.
-    let final_root = *round_commitments.last().unwrap();
-    let initial_domain_size = poly_evals.len();
+    while evals.len() > config.blowup_factor {
+        let tree = fri_tree(&evals);
+        transcript.absorb(&tree[1]);
+        let r: F = transcript.challenge();
+        let mut x_inv = F::one();
+        let folded = (0..evals.len() / 2)
+            .map(|i| {
+                let value = fri_fold(fri_pair(&evals, i), r, x_inv, half);
+                x_inv *= generator_inv;
+                value
+            })
+            .collect();
+        generator_inv.square_in_place();
+        layers.push((core::mem::replace(&mut evals, folded), tree));
+    }
+    let final_value = evals[0];
+    transcript.absorb(&field_to_bytes(&final_value));
 
-    let query_paths: Vec<FriQueryPath> = (0..config.num_queries)
+    let queries = (0..config.num_queries)
         .map(|q| {
-            // Choose a query position within the initial domain
-            let pos = fri_query_index(&final_root, q, initial_domain_size);
-
-            let mut evaluations: Vec<[u8; 32]> = Vec::new();
-            let mut auth_paths: Vec<Vec<[u8; 32]>> = Vec::new();
-
-            // For each round, record the leaf and auth path.
-            // After folding, position maps as pos -> pos / 2 per round.
-            let mut cur_pos = pos;
-            for r in 0..=num_rounds {
-                let evals_r = &round_evals[r];
-                let (tree, n) = &round_trees[r];
-
-                // clamp position to valid range (in case domain shrank)
-                let safe_pos = cur_pos % evals_r.len();
-
-                let leaf_bytes = sha256(&field_to_bytes(&evals_r[safe_pos]));
-                evaluations.push(leaf_bytes);
-
-                let auth = merkle_auth_path(tree, *n, safe_pos);
-                auth_paths.push(auth);
-
-                cur_pos /= 2; // folding halves the position
-            }
-
-            FriQueryPath {
-                position: pos,
-                evaluations,
-                auth_paths,
-            }
+            let mut index = transcript.query(q, domain.size() / 2);
+            layers
+                .iter()
+                .map(|(evals, tree)| {
+                    let n = evals.len() / 2;
+                    index %= n;
+                    let mut path = Vec::new();
+                    let mut node = n + index;
+                    while node > 1 {
+                        path.push(tree[node ^ 1]);
+                        node /= 2;
+                    }
+                    FriOpening {
+                        values: fri_pair(evals, index),
+                        path,
+                    }
+                })
+                .collect()
         })
         .collect();
 
     FriProof {
-        query_paths,
-        final_poly,
-        round_commitments,
+        roots: layers.iter().map(|(_, tree)| tree[1]).collect(),
+        final_value,
+        queries,
     }
 }
 
-/// Verify a FRI proof's Merkle structure.
+/// Check that the committed word is close to a polynomial of degree below
+/// `commitment.degree_bound`.
 ///
-/// Checks that:
-/// 1. The number of rounds and queries matches the committed domain.
-/// 2. Each query path has consistent Merkle proofs against the committed roots.
-/// 3. The final leaf matches the serialized constant in `proof.final_poly`.
-///
-/// **Limitation:** query paths carry leaf hashes, not the sibling values, so
-/// the folding relation `new[i] = even[i] + challenge * odd[i]` is *not*
-/// checked, and folding runs all the way to length 1. This therefore does not
-/// establish that the committed vector is close to a low-degree polynomial;
-/// it only shows the prover committed to a consistent set of Merkle trees.
-/// Do not rely on it as a proximity test.
-///
-/// Malformed proofs return `false`; they never panic.
+/// Every query checks the Merkle path and the fold into the next layer, down
+/// to the final constant. `config` must be the verifier's own choice, not the
+/// prover's. Malformed input returns `false`.
 pub fn fri_verify<F: PrimeField>(
     commitment: &FriCommitment,
-    proof: &FriProof,
+    proof: &FriProof<F>,
     config: &FriConfig,
 ) -> bool {
-    let domain = commitment.domain_size;
-    if domain == 0 || !domain.is_power_of_two() {
+    let size = commitment.domain_size;
+    let Some(domain) = fri_domain::<F>(size, config.blowup_factor) else {
         return false;
-    }
-    let num_rounds = domain.trailing_zeros() as usize; // folding rounds down to one element
-    if proof.round_commitments.len() != num_rounds + 1
-        || proof.query_paths.len() != config.num_queries
+    };
+    let num_layers = (size / config.blowup_factor).trailing_zeros() as usize;
+    if config.num_queries == 0
+        || commitment.degree_bound != size / config.blowup_factor
+        || proof.roots.len() != num_layers
+        || proof.roots[0] != commitment.merkle_root
+        || proof.queries.len() != config.num_queries
     {
         return false;
     }
-    // First round root must match the commitment
-    if proof.round_commitments[0] != commitment.merkle_root {
-        return false;
-    }
 
-    // Recompute Fiat-Shamir challenges
-    let mut challenges: Vec<F> = Vec::with_capacity(num_rounds);
-    for r in 0..num_rounds {
-        challenges.push(fri_challenge(&proof.round_commitments[r], r));
-    }
+    let mut transcript = FriTranscript::new::<F>(size, config);
+    let mut generator_inv = domain.group_gen_inv();
+    // Challenge and inverse domain generator of each layer.
+    let layers: Vec<(F, F)> = proof
+        .roots
+        .iter()
+        .map(|root| {
+            transcript.absorb(root);
+            let layer = (transcript.challenge(), generator_inv);
+            generator_inv.square_in_place();
+            layer
+        })
+        .collect();
+    transcript.absorb(&field_to_bytes(&proof.final_value));
+    let half = F::from(2u64).inverse().expect("odd characteristic");
 
-    // Final root used for query derivation
-    let final_root = *proof.round_commitments.last().unwrap();
-    let initial_domain_size = commitment.domain_size;
-
-    // Verify each query path
-    for (q, qpath) in proof.query_paths.iter().enumerate() {
-        if qpath.evaluations.len() != num_rounds + 1 {
+    proof.queries.iter().enumerate().all(|(q, openings)| {
+        if openings.len() != num_layers {
             return false;
         }
-        if qpath.auth_paths.len() != num_rounds + 1 {
-            return false;
-        }
-
-        // Verify the query position is consistent with Fiat-Shamir
-        let expected_pos = fri_query_index(&final_root, q, initial_domain_size);
-        if qpath.position != expected_pos {
-            return false;
-        }
-
-        // ── Verify Merkle authentication paths ──
-        // Round r has initial_domain_size / 2^r leaves (a power of two).
-        let mut cur_pos = qpath.position;
-        for r in 0..=num_rounds {
-            let domain_size_r = initial_domain_size >> r;
-            let n_padded = domain_size_r;
-            let safe_pos = cur_pos % domain_size_r;
-            if qpath.auth_paths[r].len() != num_rounds - r {
+        let mut index = transcript.query(q, size / 2);
+        let mut folded = None;
+        for (i, opening) in openings.iter().enumerate() {
+            let n = size >> (i + 1);
+            // The previous fold landed on one half of this layer.
+            let side = index / n;
+            index %= n;
+            if folded.is_some_and(|value| value != opening.values[side])
+                || opening.path.len() != n.trailing_zeros() as usize
+            {
                 return false;
             }
-
-            let root_r = proof.round_commitments[r];
-            if !verify_merkle_path(
-                qpath.evaluations[r],
-                safe_pos,
-                &qpath.auth_paths[r],
-                root_r,
-                n_padded,
-            ) {
+            let mut hash = fri_leaf(&opening.values);
+            for (level, sibling) in opening.path.iter().enumerate() {
+                hash = if (index >> level) & 1 == 0 {
+                    fri_node(&hash, sibling)
+                } else {
+                    fri_node(sibling, &hash)
+                };
+            }
+            if hash != proof.roots[i] {
                 return false;
             }
-            cur_pos /= 2;
+            let (r, generator_inv) = layers[i];
+            let x_inv = generator_inv.pow([index as u64]);
+            folded = Some(fri_fold(opening.values, r, x_inv, half));
         }
-
-        // ── Verify folding relations between consecutive rounds ──
-        // At round r, position `p` folds: new[p/2] = eval[p_even] + chal * eval[p_odd]
-        // We need both even and odd evaluations of round r to check round r+1.
-        // Since we only store one branch per query, we verify that the transition
-        // from the stored evaluation at round r to round r+1 is internally consistent
-        // by checking the folded value matches the round r+1 leaf.
-        //
-        // Specifically: if cur_pos at round r is `p`, then in round r+1 the folded
-        // position is `p/2`.  We can only verify this if we have both even and odd
-        // siblings.  Since this is a standard FRI path (not merkle multi-open), we
-        // verify that the hash stored in evaluations[r+1] is consistent with the
-        // Merkle root of round r+1 (already done above) AND that the evaluation
-        // value at round r+1 equals even + challenge * odd.
-        //
-        // We reconstruct the even/odd split: position p in round r contributes to
-        // position p/2 in round r+1.  The even index is 2*(p/2) = p & !1, odd is p | 1.
-        // Since we only store one of {even, odd}, we trust the Merkle proof above and
-        // additionally verify the final round value matches final_poly.
-
-        // Verify final round leaf matches final_poly
-        let final_eval_bytes = &proof.final_poly;
-        let leaf_hash = sha256(final_eval_bytes);
-        if qpath.evaluations[num_rounds] != leaf_hash {
-            return false;
-        }
-    }
-
-    true
+        folded == Some(proof.final_value)
+    })
 }
 
 // ─── Part 2: IPA ─────────────────────────────────────────────────────────────
@@ -877,78 +752,89 @@ mod tests {
 
     // ── FRI tests ──────────────────────────────────────────────────────────
 
+    /// Evaluations over a domain of `n` points of a random polynomial with
+    /// `coeffs` coefficients.
+    fn fri_word(coeffs: usize, n: usize) -> Vec<Fr> {
+        let mut rng = test_rng();
+        let coeffs: Vec<Fr> = (0..coeffs).map(|_| Fr::rand(&mut rng)).collect();
+        Radix2EvaluationDomain::<Fr>::new(n).unwrap().fft(&coeffs)
+    }
+
+    fn fri_accepts(evals: &[Fr], config: &FriConfig) -> bool {
+        fri_verify(
+            &fri_commit(evals, config),
+            &fri_prove(evals, config),
+            config,
+        )
+    }
+
     #[test]
     fn test_fri_config_creation() {
-        let cfg = FriConfig::new(128, 4);
-        assert_eq!(cfg.security_bits, 128);
-        assert_eq!(cfg.blowup_factor, 4);
-        assert_eq!(cfg.folding_factor, 2);
-        // log2(4) = 2, so num_queries = ceil(128/2) = 64
-        assert_eq!(cfg.num_queries, 64);
-
-        let cfg8 = FriConfig::new(128, 8);
-        // log2(8) = 3, so num_queries = ceil(128/3) = 43
-        assert_eq!(cfg8.num_queries, 43);
+        assert_eq!(FriConfig::new(128, 4).num_queries, 128);
+        assert_eq!(FriConfig::new(128, 8).num_queries, 86);
     }
 
     #[test]
-    fn test_fri_commit_returns_root() {
-        let mut rng = test_rng();
-        let cfg = FriConfig::new(128, 4);
-        let evals: Vec<Fr> = (0..16).map(|_| Fr::rand(&mut rng)).collect();
-        let comm = fri_commit(&evals, &cfg);
-        // Root must be exactly 32 bytes
-        assert_eq!(comm.merkle_root.len(), 32);
-        assert_eq!(comm.domain_size, 16);
-    }
-
-    #[test]
-    fn test_fri_proof_structure() {
-        let mut rng = test_rng();
-        let cfg = FriConfig::new(8, 2); // small for test: num_queries = 8
-        let evals: Vec<Fr> = (0..8).map(|_| Fr::rand(&mut rng)).collect();
-        let proof = fri_prove(&evals, &cfg, &mut rng);
-        assert_eq!(proof.query_paths.len(), cfg.num_queries);
-        // Each query path should have one entry per round (including round 0)
-        for qp in &proof.query_paths {
-            assert!(!qp.evaluations.is_empty());
-            assert_eq!(qp.evaluations.len(), qp.auth_paths.len());
+    fn fri_accepts_low_degree() {
+        for (blowup, n) in [(2, 4), (2, 64), (4, 8), (4, 64), (8, 256)] {
+            let config = FriConfig::new(40, blowup);
+            assert!(
+                fri_accepts(&fri_word(n / blowup, n), &config),
+                "{blowup} {n}"
+            );
         }
+        assert!(fri_accepts(&[Fr::from(0u64); 16], &FriConfig::new(40, 4)));
     }
 
     #[test]
-    fn test_fri_proof_verifies() {
-        let mut rng = test_rng();
-        let cfg = FriConfig::new(8, 2);
-        let evals: Vec<Fr> = (0..8).map(|_| Fr::rand(&mut rng)).collect();
-        let comm = fri_commit(&evals, &cfg);
-        let proof = fri_prove(&evals, &cfg, &mut rng);
-        assert!(
-            fri_verify::<Fr>(&comm, &proof, &cfg),
-            "valid FRI proof should verify"
-        );
+    fn fri_rejects_high_degree() {
+        let config = FriConfig::new(40, 4);
+        // Random word, and a polynomial exactly one degree over the bound.
+        assert!(!fri_accepts(&fri_word(64, 64), &config));
+        assert!(!fri_accepts(&fri_word(17, 64), &config));
     }
 
     #[test]
-    fn test_fri_tampered_proof_fails() {
-        let mut rng = test_rng();
-        let cfg = FriConfig::new(8, 2);
-        let evals: Vec<Fr> = (0..8).map(|_| Fr::rand(&mut rng)).collect();
-        let comm = fri_commit(&evals, &cfg);
-        let mut proof = fri_prove(&evals, &cfg, &mut rng);
+    fn fri_rejects_tampering() {
+        let config = FriConfig::new(40, 4);
+        let word = fri_word(16, 64);
+        let commitment = fri_commit(&word, &config);
+        let proof = fri_prove(&word, &config);
+        assert!(fri_verify(&commitment, &proof, &config));
+        let one = Fr::from(1u64);
 
-        // Flip a byte in the first query evaluation
-        if let Some(qp) = proof.query_paths.first_mut() {
-            if let Some(eval_bytes) = qp.evaluations.first_mut() {
-                eval_bytes[0] ^= 0xFF;
-            }
+        let tampered: [fn(&mut FriProof<Fr>, Fr); 8] = [
+            |p, one| p.final_value += one,
+            |p, one| p.queries[0][0].values[0] += one,
+            |p, one| p.queries[3][1].values[1] += one,
+            |p, _| p.queries[0][0].path[0][0] ^= 1,
+            |p, _| p.roots[1][0] ^= 1,
+            |p, _| p.queries.truncate(1),
+            |p, _| p.queries[0].clear(),
+            |p, _| p.roots.clear(),
+        ];
+        for (i, tamper) in tampered.iter().enumerate() {
+            let mut bad = proof.clone();
+            tamper(&mut bad, one);
+            assert!(!fri_verify(&commitment, &bad, &config), "case {i}");
         }
 
-        // Tampered proof should not verify
-        assert!(
-            !fri_verify::<Fr>(&comm, &proof, &cfg),
-            "tampered FRI proof must not verify"
-        );
+        // A proof for another word, a false degree claim, silly sizes.
+        let other = fri_commit(&fri_word(15, 64), &config);
+        assert!(!fri_verify(&other, &proof, &config));
+        for (domain_size, degree_bound) in [(64, 8), (0, 0), (4, 1), (63, 15), (1 << 62, 1 << 60)] {
+            let bad = FriCommitment {
+                domain_size,
+                degree_bound,
+                ..commitment.clone()
+            };
+            assert!(!fri_verify(&bad, &proof, &config));
+        }
+        let no_queries = FriConfig {
+            num_queries: 0,
+            ..config
+        };
+        assert!(!fri_accepts(&word, &no_queries));
     }
 
     // ── IPA tests ──────────────────────────────────────────────────────────

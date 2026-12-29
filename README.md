@@ -170,8 +170,8 @@ These compile, are tested, and are useful for experiments. **Do not rely on them
 |---|---|
 | `universal_setup` | BGM17-style Phase 1 (powers of τ with α, β) plus a per-circuit Phase 2 for δ, with proofs of knowledge and full transcript checks. Holds no secrets. The `ceremony` tool runs Phase 2 for the auth circuit on a snarkjs `.ptau` file (see `UniGroth/wasm-auth/README.md`). Nobody has run a real ceremony yet: `setup()` and `derive_keys()` are single-party conveniences whose caller knows the trapdoor. Derived keys match the trusted generator element for element (`tests/red_team_universal.rs`). Not audited. |
 | `security` | Subversion-ZK rerandomization and a security report. Groth16 proofs are rerandomizable, so simulation-extractability is not provided; put the context (sender, nonce) in a public input if replay matters. |
-| `folding` | The decision predicate trusts a prover-supplied error vector. |
-| `commitment` FRI | Does not check folding consistency, so it is not a low-degree test. |
+| `folding` | Nova-style folding for relaxed R1CS. Not zero-knowledge, and not IVC: nothing links one step to the next. |
+| `commitment` FRI | A low-degree test, not a polynomial commitment: it does not open the polynomial at a point. Not zero-knowledge. |
 | `lookup`, `lasso` | Lookup arguments; challenges must come from Fiat-Shamir or the verifier. |
 
 Nothing here is post-quantum: Groth16 relies on pairings, which a large quantum computer would break.

@@ -20,7 +20,6 @@ Exercises the full UniGroth feature set in a single pipeline:
 - Universal setup (Phase 1/Phase 2 ceremony, key derivation, transcript checks); adversarial cases in `red_team_universal.rs`
 - Subversion-ZK rerandomization and subgroup-checked verification
 - Proof aggregation (N-to-1 compression)
-- Folding/IVC step execution
 - VK compression and streaming prover
 
 ### `full_pipeline_test.rs` — Module Integration (experimental ones are in `experimental.rs`)
@@ -31,7 +30,6 @@ One test per major UniGroth subsystem:
 |------|---------------|
 | `test_full_pipeline_prove_verify_aggregate` | Core prove → verify → aggregate pipeline |
 | `test_universal_setup_pipeline` | KZG SRS → `UniversalParams` → circuit key derivation |
-| `test_folding_ivc_pipeline` | ProtoStar folding, cross-terms, IVC accumulation |
 | `test_plonkish_full_pipeline` | Custom gates, lookup tables, Plonkish→R1CS conversion |
 | `test_optimization_pipeline` | 4-FFT, CSR sparse QAP, parallel MSM, VK compression |
 
@@ -45,7 +43,6 @@ Runs the same circuits through both libraries and checks which features exist. I
 | `compare_proof_size_unigroth_competitive` | UniGroth proof size stays within 192-256 bytes |
 | `compare_security_checks` | Point checks on in-memory proofs; neither library is simulation-extractable |
 | `compare_universal_setup_unigroth_exclusive` | Universal setup unavailable in ark-groth16 |
-| `compare_folding_ivc_unigroth_exclusive` | Folding/IVC unavailable in ark-groth16 |
 | `compare_aggregation_unigroth_exclusive` | Proof aggregation unavailable in ark-groth16 |
 | `compare_plonkish_unigroth_exclusive` | Plonkish arithmetization unavailable in ark-groth16 |
 | `compare_public_input_pok_unigroth_exclusive` | Public input PoK unavailable in ark-groth16 |

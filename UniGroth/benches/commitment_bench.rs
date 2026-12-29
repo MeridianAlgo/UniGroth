@@ -8,6 +8,7 @@
 
 use ark_bn254::{Fr, G1Projective as G};
 use ark_ff::{Field, UniformRand};
+use ark_poly::{EvaluationDomain, Radix2EvaluationDomain};
 use ark_std::{rand::SeedableRng, time::Instant};
 use std::hint::black_box;
 
@@ -30,7 +31,9 @@ fn bench_fri() {
 
     for &n in &sizes {
         let cfg = FriConfig::new(128, 4);
-        let evals: Vec<Fr> = (0..n).map(|_| Fr::rand(&mut rng)).collect();
+        // Degree below n/4, evaluated on n points.
+        let coeffs: Vec<Fr> = (0..n / 4).map(|_| Fr::rand(&mut rng)).collect();
+        let evals = Radix2EvaluationDomain::<Fr>::new(n).unwrap().fft(&coeffs);
 
         // Commit
         let t_commit = Instant::now();
@@ -39,7 +42,7 @@ fn bench_fri() {
 
         // Prove
         let t_prove = Instant::now();
-        let proof = black_box(fri_prove(&evals, &cfg, &mut rng));
+        let proof = black_box(fri_prove(&evals, &cfg));
         let prove_us = t_prove.elapsed().as_micros();
 
         // Verify
@@ -47,7 +50,7 @@ fn bench_fri() {
         let ok = black_box(fri_verify::<Fr>(&comm, &proof, &cfg));
         let verify_us = t_verify.elapsed().as_micros();
 
-        let est_bytes = cfg.proof_size_estimate(n);
+        let est_bytes = cfg.proof_size_estimate(n / 4);
         println!(
             "  n={:<5} | commit={:>6}μs | prove={:>6}μs | verify={:>5}μs | proof_est={:>6}B | ok={}",
             n, commit_us, prove_us, verify_us, est_bytes, ok

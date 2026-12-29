@@ -355,10 +355,10 @@ fn compare_feature_matrix_summary() {
     println!("║  Universal Setup (KZG SRS)     │ ✗           │ ✓ updatable      ║");
     println!("║  Plonkish + Custom Gates       │ ✗           │ ✓ 5 gate types   ║");
     println!("║  Lookup Tables                 │ ✗           │ ✓ range + XOR    ║");
-    println!("║  ProtoStar Folding / IVC       │ ✗           │ ✓ full predicate ║");
+    println!("║  Folding (relaxed R1CS)        │ ✗           │ experimental     ║");
     println!("║  Batch verify (1 final exp)    │ ✗           │ ✓ O(N) size      ║");
     println!("║  QAP FFTs                      │ 7           │ 7 (same)         ║");
-    println!("║  CSR Sparse QAP                │ ✗           │ ✓ 2.8-5.5x      ║");
+    println!("║  CSR Sparse QAP                │ ✗           │ ✓                ║");
     println!("║  Parallel MSM (rayon)          │ ✗           │ ✓ Pippenger      ║");
     println!("║  Coset Domain Cache            │ ✗           │ ✓               ║");
     println!("║  Polymath Compression          │ ✗           │ ✓               ║");

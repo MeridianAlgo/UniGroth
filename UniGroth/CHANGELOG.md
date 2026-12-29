@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **FRI rewritten (soundness, breaking)** — `fri_verify` accepted any committed word, because the fold step was not the FRI map and was never checked. It now rejects words that are far from low degree. `FriProof` has a new format, `fri_prove` loses its unused `rng`, and the query count doubles to match the proven bound.
+- **Folding rewritten (soundness, breaking)** — replaced with Nova's folding scheme for relaxed R1CS: `fold_prove`, `fold_verify`, `decide`. The old challenge came from a sponge with an identity mixing matrix and did not cover the witness commitments, the error vector was taken on trust, and circuits using the constant wire did not fold. `IVC` is removed because it never linked its steps.
 - **Stub modules removed (breaking)** — `gates`, `zkvm` and `mpc`, all behind `experimental`. `gates` and `zkvm` estimated constraint counts without generating constraints; `mpc` never produced or checked a proof.
 - **Invented speedups removed (breaking)** — `batch::estimate_batch_throughput` and its result type are gone, and, behind `experimental`, the `adaptive` module, `ProverProfile`, `FftStrategy`, `GpuMsmDispatcher` and `MSMGPUHint`. They returned assumed multipliers, not measurements, and no prover used them. The bench and test docs no longer list expected speedups.
 - **Issue tracking** — moved from `ISSUES.md` to GitHub issues.

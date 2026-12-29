@@ -36,6 +36,10 @@ pub const DOMAIN_PUBLIC_INPUT_POK: &[u8] = b"unigroth-pok-v2";
 pub const DOMAIN_MIMC_CONSTANTS: &[u8] = b"unigroth-mimc-v2";
 /// Domain tag for the IPA transcript.
 pub const DOMAIN_IPA: &[u8] = b"unigroth-ipa-v2";
+/// Domain tag for FRI transcripts.
+pub const DOMAIN_FRI: &[u8] = b"unigroth-fri-v2";
+/// Domain tag for folding challenges.
+pub const DOMAIN_FOLDING: &[u8] = b"unigroth-folding-v2";
 /// Domain tag for Plookup / LogUp Fiat-Shamir challenges.
 pub const DOMAIN_LOOKUP: &[u8] = b"unigroth-lookup-v1";
 /// Domain tag for the Lasso transcript.
