@@ -164,39 +164,6 @@ pub fn batch_verify_optimized<E: Pairing>(
     ))
 }
 
-/// Estimate proving throughput for a batch.
-pub fn estimate_batch_throughput(
-    single_prove_ms: f64,
-    batch_size: usize,
-    num_cores: usize,
-) -> BatchThroughputEstimate {
-    let parallel_factor = (num_cores as f64).min(batch_size as f64);
-    let estimated_total_ms = single_prove_ms * batch_size as f64 / parallel_factor;
-    let proofs_per_second = if estimated_total_ms > 0.0 {
-        batch_size as f64 / (estimated_total_ms / 1000.0)
-    } else {
-        0.0
-    };
-
-    BatchThroughputEstimate {
-        batch_size,
-        num_cores,
-        estimated_total_ms,
-        proofs_per_second,
-        speedup_vs_sequential: parallel_factor,
-    }
-}
-
-/// Throughput estimate for batch proving.
-#[derive(Clone, Debug)]
-pub struct BatchThroughputEstimate {
-    pub batch_size: usize,
-    pub num_cores: usize,
-    pub estimated_total_ms: f64,
-    pub proofs_per_second: f64,
-    pub speedup_vs_sequential: f64,
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -272,13 +239,5 @@ mod tests {
 
         let verdicts = batch_verify::<Bn254>(&vk, &proofs_and_inputs);
         assert!(verdicts.iter().all(|v| *v));
-    }
-
-    #[test]
-    fn test_throughput_estimate() {
-        let est = estimate_batch_throughput(100.0, 32, 8);
-        assert_eq!(est.batch_size, 32);
-        assert!(est.proofs_per_second > 0.0);
-        assert!(est.speedup_vs_sequential > 1.0);
     }
 }

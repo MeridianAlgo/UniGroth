@@ -160,7 +160,7 @@ fn compare_proof_size_unigroth_competitive() {
 // ─── 3. Security: UniGroth Strictly Superior ─────────────────────────────────
 
 #[test]
-fn compare_security_unigroth_strictly_superior() {
+fn compare_security_checks() {
     let mut rng = ark_std::rand::rngs::StdRng::seed_from_u64(42u64);
     let x = Fr::from(11u64);
     let y = x * x;

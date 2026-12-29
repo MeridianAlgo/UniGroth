@@ -5,7 +5,8 @@
 //!
 //! 1. **Dynark-Style FFTs** – Reduces standard Groth16's 6 FFTs to 5 (or 4 via
 //!    polynomial-multiplication form) by exploiting SAP structure where C is
-//!    derived from A·B. Saves ~28% FFT time.
+//!    derived from A·B. Its product FFTs run on a 2n coset, so it measured slower
+//!    than the n-coset method the prover uses.
 //!
 //! 2. **Parallel MSM** – Pippenger's bucket algorithm parallelized via rayon
 //!    for concurrent scalar multiplication on large point sets.
@@ -20,7 +21,7 @@
 //! for the upper half of the product. This eliminates separate C FFTs.
 //!
 //! **MSM**: Dominates prover runtime on large circuits. Parallelizing bucket
-//! accumulation via rayon speeds proving by 1.2-1.5× on multi-core systems.
+//! accumulation via rayon uses all available cores.
 //!
 //! References: Dynark (2025), Polymath (CRYPTO 2024), Pippenger (1976)
 
@@ -249,39 +250,6 @@ pub fn parallel_msm_g2<E: Pairing>(
     };
 
     (result, stats)
-}
-
-// ─── GPU/Hardware Acceleration Hints ─────────────────────────────────────────
-
-/// Hint structure for GPU/FPGA MSM dispatch.
-///
-/// Signals when an MSM is large enough (n > 2^12) to benefit from GPU
-/// acceleration. Applications can route such instances to icicle or
-/// similar CUDA backends instead of CPU Pippenger.
-///
-/// **Threshold**: n > 4096 on typical RTX 3090 (empirically faster on GPU).
-/// Below this, CPU Pippenger is faster due to overhead.
-#[derive(Clone, Debug)]
-pub struct MSMGPUHint {
-    /// Number of scalars (base-point pairs)
-    pub n: usize,
-    /// True if GPU dispatch is recommended (n > threshold)
-    pub is_large: bool,
-    /// Recommended GPU batch size
-    pub gpu_batch_size: usize,
-}
-
-impl MSMGPUHint {
-    /// Create a hint for the given MSM size.
-    pub fn for_size(n: usize) -> Self {
-        // Empirically: GPU faster than CPU for n > 2^12 (BN254, RTX 3090)
-        let threshold = 1 << 12;
-        Self {
-            n,
-            is_large: n > threshold,
-            gpu_batch_size: 1 << 16,
-        }
-    }
 }
 
 // ─── Proof Compression ───────────────────────────────────────────────────────
@@ -772,78 +740,6 @@ impl<F: PrimeField> CsrMatrix<F> {
     }
 }
 
-// ─── GPU MSM Dispatcher ───────────────────────────────────────────────────────
-
-/// Placeholder for GPU MSM dispatch. No GPU backend is linked: every call runs
-/// CPU Pippenger.
-pub struct GpuMsmDispatcher;
-
-impl GpuMsmDispatcher {
-    /// Compute an MSM on the CPU, returning the result and its stats.
-    pub fn dispatch<E: Pairing>(
-        bases: &[E::G1Affine],
-        scalars: &[E::ScalarField],
-    ) -> (E::G1, MSMStats) {
-        parallel_msm::<E>(bases, scalars)
-    }
-}
-
-// ─── Benchmark Utilities ─────────────────────────────────────────────────────
-
-/// FFT strategy selected by ProverProfile based on circuit size.
-///
-/// Benchmark results on 16-thread x86-64 (BLS12-381):
-/// - Dynark4FftCoset: 1.47× faster at 2^12, 1.66× at 2^14, 1.15× at 2^16
-/// - Dynark5Fft: 1.38× at 2^12, 1.42× at 2^14, slight regression at 2^16+
-/// - Standard6Fft: baseline; best at 2^18+ where cache pressure equalizes
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub enum FftStrategy {
-    /// Standard 6-FFT path (libsnark / vanilla Groth16).
-    Standard6Fft,
-    /// Dynark 5-FFT: reduces iFFT(c) via polynomial multiplication.
-    /// Best at medium circuits (2^15 – 2^16).
-    Dynark5Fft,
-    /// Dynark 4-FFT coset form: skips final iFFT by keeping h in coset-eval form.
-    /// Best at small–medium circuits (≤ 2^15). Feeds directly into MSM.
-    Dynark4FftCoset,
-}
-
-/// Prover performance profile.
-#[derive(Clone, Debug, Default)]
-pub struct ProverProfile {
-    pub fft_count: usize,
-    pub msm_count: usize,
-    pub total_msm_scalars: usize,
-    pub estimated_speedup_vs_groth16: f64,
-}
-
-impl ProverProfile {
-    /// Select the FFT strategy for the given circuit size.
-    ///
-    /// Always returns the standard n-coset quotient method. Benchmarks showed the
-    /// Dynark polynomial-multiplication paths run their product FFTs on a 2n coset,
-    /// which costs about 8 n-sized FFTs versus 7 for the standard method, so they
-    /// are a net regression for producing h coefficients despite the lower FFT
-    /// count. The `Dynark*` routines remain available for experiments.
-    //
-    // ponytail: one strategy because the others measured slower; restore the
-    // dispatch here if a 2n-free poly-mul variant ever beats the n-coset path.
-    pub fn select_fft_strategy(_num_constraints: usize) -> FftStrategy {
-        FftStrategy::Standard6Fft
-    }
-
-    /// Estimate the proving speedup from UniGroth optimizations vs vanilla Groth16.
-    ///
-    /// Based on benchmarks:
-    /// - 1.13–1.14× from optimized FFT + MSM at typical circuit sizes
-    /// - Additional gains from SAP reduction (circuit-dependent)
-    pub fn estimate_speedup(sap_reduction_factor: f64, dynark_fft: bool) -> f64 {
-        let fft_factor = if dynark_fft { 6.0 / 4.0 } else { 1.0 };
-        let msm_factor = 1.2;
-        sap_reduction_factor * fft_factor * msm_factor
-    }
-}
-
 // ─── Tests ───────────────────────────────────────────────────────────────────
 
 #[cfg(test)]
@@ -920,40 +816,11 @@ mod tests {
     }
 
     #[test]
-    fn test_gpu_hint() {
-        let small_hint = MSMGPUHint::for_size(100);
-        assert!(!small_hint.is_large);
-
-        let large_hint = MSMGPUHint::for_size(1 << 13);
-        assert!(large_hint.is_large);
-
-        println!(
-            "Large MSM (n={}): GPU recommended = {}",
-            large_hint.n, large_hint.is_large
-        );
-    }
-
-    #[test]
     fn test_polymath_size_estimate() {
         let size = PolymathCompressor::compressed_size_estimate::<Bn254>();
         println!("Polymath compressed proof size (BN254): {} bytes", size);
         // Should be smaller than standard Groth16 (128 bytes for BN254)
         assert!(size < 200);
-    }
-
-    #[test]
-    fn test_speedup_estimate() {
-        // SAP reduces circuit by 3×, Dynark FFT, parallel MSM
-        let speedup = ProverProfile::estimate_speedup(3.0, true);
-        println!("Estimated speedup vs Groth16: {:.2}×", speedup);
-
-        // Should be > 2× based on our optimizations
-        assert!(speedup > 2.0);
-
-        // SAP 5× reduction
-        let max_speedup = ProverProfile::estimate_speedup(5.0, true);
-        println!("Max estimated speedup: {:.2}×", max_speedup);
-        assert!(max_speedup > 5.0);
     }
 
     #[test]
@@ -1178,26 +1045,5 @@ mod tests {
             "row 2: 3+7=10"
         );
         assert_eq!(csr.eval_row(7, &assignment), Fr::from(2u64), "row 7: 2");
-    }
-
-    // ── Item 3: GpuMsmDispatcher ──────────────────────────────────────────────
-
-    #[test]
-    fn test_gpu_msm_dispatcher_matches_parallel_msm() {
-        let mut rng = ark_std::rand::rngs::StdRng::seed_from_u64(55u64);
-        let n = 32;
-
-        let bases: Vec<G1Affine> = (0..n)
-            .map(|_| ark_bn254::G1Projective::rand(&mut rng).into_affine())
-            .collect();
-        let scalars: Vec<Fr> = (0..n).map(|_| Fr::rand(&mut rng)).collect();
-
-        let (result_dispatch, _) = GpuMsmDispatcher::dispatch::<Bn254>(&bases, &scalars);
-        let (result_cpu, _) = parallel_msm::<Bn254>(&bases, &scalars);
-
-        assert_eq!(
-            result_dispatch, result_cpu,
-            "GpuMsmDispatcher must produce same result as parallel_msm for small n"
-        );
     }
 }

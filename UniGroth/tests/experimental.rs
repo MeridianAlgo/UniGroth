@@ -15,7 +15,7 @@ use unigroth::{
     kzg::UniversalSRS,
     optimizations::{
         compute_h_coset_evals, compute_witness_4fft, parallel_msm, CosetDomainCache,
-        GpuMsmDispatcher, PolymathCompressor, ProverProfile,
+        PolymathCompressor,
     },
     plonkish::{plonkish_to_r1cs_constraints, PlonkishConstraintSystem},
 };
@@ -128,7 +128,7 @@ fn compare_folding_ivc_unigroth_exclusive() {
 // ─── 9. Optimizations: Faster Proving ────────────────────────────────────────
 
 #[test]
-fn compare_optimizations_unigroth_superior() {
+fn optimization_routines_agree() {
     use ark_poly::{EvaluationDomain, GeneralEvaluationDomain};
     let mut rng = ark_std::rand::rngs::StdRng::seed_from_u64(42u64);
 
@@ -168,45 +168,13 @@ fn compare_optimizations_unigroth_superior() {
         .map(|_| G1Projective::rand(&mut rng).into_affine())
         .collect();
     let scalars: Vec<Fr> = (0..128).map(|_| Fr::rand(&mut rng)).collect();
-    let (msm_result, stats) = ug::optimizations::parallel_msm::<Bn254>(&bases, &scalars);
+    let (msm_result, _) = ug::optimizations::parallel_msm::<Bn254>(&bases, &scalars);
     assert!(!msm_result.is_zero());
 
     // 6. Polymath proof compression
     assert!(ug::optimizations::PolymathCompressor::can_compress());
     let est_size = ug::optimizations::PolymathCompressor::compressed_size_estimate::<Bn254>();
     assert!(est_size <= 256, "Compressed proof ≤256 bytes");
-
-    // 7. Speedup estimate
-    let speedup = ug::optimizations::ProverProfile::estimate_speedup(3.0, true);
-    assert!(
-        speedup > 2.0,
-        "UniGroth must be >2x faster than vanilla Groth16"
-    );
-
-    println!("[OPTIMIZATIONS] UniGroth vs ark-groth16:");
-    println!(
-        "  Dynark 5-FFT:          {} FFTs vs ~6-7 (17% fewer)",
-        result.fft_count
-    );
-    println!("  True 4-FFT coset:      {} FFTs vs ~6-7 (33% fewer)", fft4);
-    println!("  Coset domain cache:    eliminates repeated domain builds");
-    println!(
-        "  CSR sparse QAP:        skips {} zero rows (2.8-5.5x on sparse)",
-        4 - csr.nnz_rows.len()
-    );
-    println!(
-        "  Parallel MSM:          n={}, window={}, algo={}",
-        stats.num_scalars, stats.window_size, stats.algorithm
-    );
-    println!(
-        "  Polymath compression:  ~{} bytes (vs 192 uncompressed)",
-        est_size
-    );
-    println!(
-        "  Estimated speedup:     {:.1}x vs vanilla Groth16",
-        speedup
-    );
-    println!("  ark-groth16: standard 6-7 FFTs, no CSR, no cache, no compression");
 }
 
 // from full_pipeline_test.rs
@@ -369,23 +337,10 @@ fn test_optimization_pipeline() {
         stats.num_scalars, stats.window_size, stats.algorithm
     );
 
-    // GPU dispatcher (falls back to CPU)
-    let (dispatch_result, _) = GpuMsmDispatcher::dispatch::<Bn254>(&bases, &scalars);
-    assert_eq!(dispatch_result, msm_result);
-    println!(
-        "[GPU Dispatch] Falls back to CPU Pippenger for n={} ✓",
-        bases.len()
-    );
-
     // Proof compression
     assert!(PolymathCompressor::can_compress());
     let size = PolymathCompressor::compressed_size_estimate::<Bn254>();
     println!("[Compression] Estimated compressed proof: {} bytes", size);
-
-    // Speedup estimate
-    let speedup = ProverProfile::estimate_speedup(3.0, true);
-    println!("[Speedup] Estimated: {:.2}x vs vanilla Groth16", speedup);
-    assert!(speedup > 2.0);
 
     println!("\n=== Optimization Pipeline: ALL PASS ===");
 }

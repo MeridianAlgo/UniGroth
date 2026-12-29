@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## Unreleased
+
+- **Invented speedups removed (breaking)** — `batch::estimate_batch_throughput` and its result type are gone, and, behind `experimental`, the `adaptive` module, `ProverProfile`, `FftStrategy`, `GpuMsmDispatcher` and `MSMGPUHint`. They returned assumed multipliers, not measurements, and no prover used them. The bench and test docs no longer list expected speedups.
+- **Issue tracking** — moved from `ISSUES.md` to GitHub issues.
+
 ## UniGroth v0.10.0 (December 2026) — installable, fuzzed, and a real ceremony tool
 
 Breaking changes are marked **(breaking)**. Auth-circuit keys, commitments and nullifiers made with v0.9.0 do not work with v0.10.0.
