@@ -42,8 +42,8 @@ Where the speed comes from:
 
 | Optimization | Effect (measured) |
 |---|---|
-| Quotient polynomial on an n-point coset instead of 2n | 1.41–1.73× faster quotient FFTs |
-| `h_query` scalars by running product instead of `pow` | 13–22× faster |
+| Quotient polynomial with 6 FFTs instead of 7 | 1.20–1.23× faster quotient step, a small part of proving |
+| `h_query` scalars by running product instead of `pow` | 13–22× faster (setup only) |
 | Batch affine normalization, parallel MSMs | fewer inversions, multicore |
 | Small-input verifier uses direct scalar multiplication | removes Pippenger overhead for < 16 inputs |
 
