@@ -2,7 +2,7 @@
 
 Rust library for UniGroth: an extension of `ark-groth16` with a faster prover, stricter verifier checks, Fiat-Shamir batch verification, a circuit library, Solidity/WASM verifier generation, and documented research modules.
 
-Full documentation, benchmarks against ark-groth16, and the list of research-module limits are in the [project README](../README.md). Changes are in [CHANGELOG.md](CHANGELOG.md).
+Full documentation, benchmarks against ark-groth16, and the list of research-module limits are in the [project README](https://github.com/MeridianAlgo/UniGroth#readme). Changes are in [CHANGELOG.md](CHANGELOG.md).
 
 ```bash
 cargo test --workspace                                     # all tests

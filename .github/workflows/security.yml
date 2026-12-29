@@ -14,7 +14,7 @@ jobs:
   audit:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
     - uses: dtolnay/rust-toolchain@stable
     - run: cargo install cargo-audit --locked
     - run: cargo audit
@@ -23,13 +23,13 @@ jobs:
   fuzz:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
     - uses: dtolnay/rust-toolchain@nightly
     - run: cargo install cargo-fuzz --locked
     - name: Fuzz decoders and verifiers
       run: cargo +nightly fuzz run untrusted_input -- -max_total_time=${{ github.event_name == 'pull_request' && 60 || 1800 }}
       working-directory: ./UniGroth
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v7
       if: failure()
       with:
         name: fuzz-crashes

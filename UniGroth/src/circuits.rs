@@ -43,9 +43,10 @@ impl<F: PrimeField> PoseidonParams<F> {
     /// LFSR generator. The x⁵ S-box requires gcd(5, p − 1) = 1, which holds
     /// for the BN254 and BLS12-381 scalar fields.
     ///
-    /// Not interoperable with circomlib's Poseidon: the constants come from
-    /// arkworks' generator and the state layout is `[left, right, 0]` with
-    /// output `state[0]`, so the same inputs give a different digest there.
+    /// The permutation is the published `poseidonperm_x5_254_3` on BN254 and
+    /// `poseidonperm_x5_255_3` on BLS12-381. [`poseidon_hash`] still gives
+    /// different digests from circomlib, which uses the same permutation but
+    /// lays the state out as `[0, left, right]` instead of `[left, right, 0]`.
     ///
     /// # Panics
     /// If 5 divides p − 1 (e.g. the BLS12-377 scalar field). x⁵ is then not a
@@ -431,6 +432,29 @@ mod tests {
         .generate_constraints(cs.clone())
         .unwrap();
         assert!(!cs.is_satisfied().unwrap());
+    }
+
+    /// Vectors for the input (0, 1, 2) from the Poseidon authors' reference
+    /// code (hadeshash, `test_vectors.txt`), as reproduced by circomlibjs
+    /// (`test/poseidon.js`).
+    #[test]
+    fn poseidon_matches_published_vectors() {
+        fn check<F: PrimeField>(expected: &[&str]) {
+            let mut state: Vec<F> = (0..3u64).map(F::from).collect();
+            poseidon_permutation(&mut state, &PoseidonParams::default_2_to_1());
+            for (value, hex) in state.iter().zip(expected) {
+                let digits = hex.chars().map(|c| u64::from(c.to_digit(16).unwrap()));
+                let expected = digits.fold(F::zero(), |acc, d| acc * F::from(16u64) + F::from(d));
+                assert_eq!(*value, expected);
+            }
+        }
+        // circomlibjs lists only the first element for this field.
+        check::<Fr>(&["115cc0f5e7d690413df64c6b9662e9cf2a3617f2743245519e19607a4417189a"]);
+        check::<ark_bls12_381::Fr>(&[
+            "28ce19420fc246a05553ad1e8c98f5c9d67166be2c18e9e4cb4b4e317dd2a78a",
+            "51f3e312c95343a896cfd8945ea82ba956c1118ce9b9859b6ea56637b4b1ddc4",
+            "3b2b69139b235626a0bfb56c9527ae66a7bf486ad8c11c14d1da0c69bbe0f79a",
+        ]);
     }
 
     #[test]
