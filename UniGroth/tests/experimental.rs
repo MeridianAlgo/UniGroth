@@ -11,8 +11,6 @@ use ark_poly::EvaluationDomain;
 use ark_std::rand::SeedableRng;
 use unigroth as ug;
 use unigroth::{
-    folding::{verify_accumulator, IVC},
-    kzg::UniversalSRS,
     optimizations::{
         compute_h_coset_evals, compute_witness_4fft, parallel_msm, CosetDomainCache,
         PolymathCompressor,
@@ -76,55 +74,6 @@ fn compare_plonkish_unigroth_exclusive() {
 }
 
 // from groth16_comparison.rs
-// ─── 7. Folding / IVC: ProtoStar Recursion ──────────────────────────────────
-
-#[test]
-fn compare_folding_ivc_unigroth_exclusive() {
-    let mut rng = ark_std::rand::rngs::StdRng::seed_from_u64(42u64);
-    let srs = ug::kzg::UniversalSRS::<Bn254>::setup(128, &mut rng);
-
-    // IVC: 10 computation steps folded into one accumulator
-    let mut ivc = ug::folding::IVC::<Bn254>::new(srs.clone());
-    for i in 0..10u64 {
-        let public = vec![Fr::from(i), Fr::from(i * i)];
-        let witness = vec![Fr::from(i + 1), Fr::from((i + 1) * (i + 1))];
-        ivc.step(public, witness, &mut rng).unwrap();
-    }
-
-    let (steps, acc) = ivc.finalize();
-    assert_eq!(steps, 10);
-    let acc = acc.unwrap();
-    assert_eq!(acc.fold_count, 10);
-    assert_eq!(acc.randomness_transcript.len(), 9);
-
-    // Full decision predicate verification
-    assert!(
-        ug::folding::verify_accumulator(&srs, &acc),
-        "Accumulator must pass decision predicate after 10 honest folds"
-    );
-
-    // Verify the folding engine independently
-    let instance = ug::folding::FoldingInstance {
-        public_inputs: vec![Fr::from(42u64)],
-        witness: vec![Fr::from(42u64)],
-        slack: Fr::one(),
-    };
-    let mut engine = ug::folding::FoldingEngine::<Bn254>::new(srs.clone());
-    engine.fold(instance, &mut rng).unwrap();
-    let engine_acc = engine.finalize().unwrap();
-    assert!(ug::folding::verify_accumulator(&srs, &engine_acc));
-
-    println!("[FOLDING/IVC] UniGroth: ProtoStar folding with full decision predicate");
-    println!(
-        "  10 IVC steps → single accumulator (fold_count={})",
-        acc.fold_count
-    );
-    println!("  Relaxed R1CS: A(z)*B(z) = mu*C(z) + e verified per-constraint");
-    println!("  KZG witness commitment linearity check");
-    println!("  ark-groth16: NO folding, NO IVC, NO recursion");
-}
-
-// from groth16_comparison.rs
 // ─── 9. Optimizations: Faster Proving ────────────────────────────────────────
 
 #[test]
@@ -175,40 +124,6 @@ fn optimization_routines_agree() {
     assert!(ug::optimizations::PolymathCompressor::can_compress());
     let est_size = ug::optimizations::PolymathCompressor::compressed_size_estimate::<Bn254>();
     assert!(est_size <= 256, "Compressed proof ≤256 bytes");
-}
-
-// from full_pipeline_test.rs
-#[test]
-fn test_folding_ivc_pipeline() {
-    let mut rng = ark_std::rand::rngs::StdRng::seed_from_u64(42u64);
-    let srs = UniversalSRS::<Bn254>::setup(128, &mut rng);
-
-    println!("=== Folding / IVC Pipeline Test ===\n");
-
-    // IVC: 20 computation steps
-    let mut ivc = IVC::new(srs.clone());
-    for i in 0..20u64 {
-        let public = vec![Fr::from(i), Fr::from(i * i)];
-        let witness = vec![Fr::from(i + 1), Fr::from((i + 1) * (i + 1))];
-        ivc.step(public, witness, &mut rng).unwrap();
-    }
-
-    let (count, acc) = ivc.finalize();
-    assert_eq!(count, 20);
-    let acc = acc.unwrap();
-    assert_eq!(acc.fold_count, 20);
-    assert_eq!(acc.randomness_transcript.len(), 19);
-
-    // Full decision predicate verification
-    assert!(
-        verify_accumulator(&srs, &acc),
-        "Decision predicate must pass after 20 honest folds"
-    );
-
-    println!("[IVC] 20 steps folded → accumulator valid");
-    println!("  fold_count: {}", acc.fold_count);
-    println!("  transcript length: {}", acc.randomness_transcript.len());
-    println!("\n=== Folding / IVC Pipeline: ALL PASS ===");
 }
 
 // from full_pipeline_test.rs

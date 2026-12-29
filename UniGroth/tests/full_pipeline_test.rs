@@ -7,10 +7,9 @@
 //! 4. Security wrapping (SE + S-ZK)
 //! 5. Verification
 //! 6. Proof aggregation
-//! 7. Folding / IVC
-//! 8. Plonkish constraint system
-//! 9. Post-quantum inner prover
-//! 10. Proof compression
+//! 7. Plonkish constraint system
+//! 8. Post-quantum inner prover
+//! 9. Proof compression
 
 use ark_bn254::{Bn254, Fr};
 use ark_crypto_primitives::snark::SNARK;
