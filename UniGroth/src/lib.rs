@@ -97,6 +97,10 @@ pub mod universal_setup;
 #[cfg(feature = "ptau")]
 pub mod ptau;
 
+/// Command-line tool for a multi-party trusted setup of any circuit.
+#[cfg(feature = "ceremony")]
+pub mod ceremony;
+
 // ─── Verification helpers ────────────────────────────────────────────────────
 
 /// Batch verification of many proofs for one verifying key.

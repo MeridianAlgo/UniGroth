@@ -6,19 +6,18 @@ resolver = "2"
 name = "unigroth"
 version = "0.10.0"
 authors = [ "MeridianAlgo", "arkworks contributors" ]
-description = "UniGroth: Next-generation universal zkSNARK framework built on Groth16 - combining universal setup, flexible arithmetization, and Groth16-level performance"
+description = "Groth16 zkSNARKs on arkworks, with a trusted setup ceremony tool, batch verification, and Solidity and WASM verifiers. Not audited."
 repository = "https://github.com/MeridianAlgo/UniGroth"
-documentation = "https://github.com/MeridianAlgo/UniGroth"
 keywords = [
     "zero-knowledge",
     "cryptography",
     "zkSNARK",
-    "universal-setup",
+    "trusted-setup",
     "groth16",
 ]
 categories = ["cryptography"]
-include = ["Cargo.toml", "src", "README.md", "LICENSE-APACHE", "LICENSE-MIT", "CHANGELOG.md"]
-license = "MIT/Apache-2.0"
+include = ["/src", "/README.md", "/LICENSE-APACHE", "/LICENSE-MIT", "/CHANGELOG.md"]
+license = "MIT OR Apache-2.0"
 edition = "2021"
 rust-version = "1.88"
 
@@ -95,8 +94,10 @@ solidity = ["std", "ark-bn254"]  # Solidity verifier contract generation
 compare = ["std", "ark-bn254", "ark-groth16"]
 # Reader for snarkjs Powers of Tau files
 ptau = ["std", "ark-bn254"]
+# Trusted setup ceremony tool for any circuit
+ceremony = ["ptau", "ark-std/getrandom"]
 # Feature enabling the auth_setup and ceremony binaries' extra dependencies
-auth-bin = ["ptau", "ark-std/getrandom"]
+auth-bin = ["ceremony"]
 
 [[bin]]
 name = "compare"

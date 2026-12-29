@@ -150,7 +150,7 @@ pub fn read_ptau<R: Read + Seek>(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use ark_std::rand::{rngs::StdRng, SeedableRng};
     use std::io::Cursor;
@@ -160,7 +160,7 @@ mod tests {
         out.extend(mont.0.iter().flat_map(|limb| limb.to_le_bytes()));
     }
 
-    fn write_ptau(p: &UniversalParams<Bn254>) -> Vec<u8> {
+    pub(crate) fn write_ptau(p: &UniversalParams<Bn254>) -> Vec<u8> {
         let g1s = |points: &[G1Affine]| {
             let mut out = vec![];
             for p in points {

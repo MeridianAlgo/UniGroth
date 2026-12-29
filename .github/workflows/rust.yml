@@ -16,7 +16,7 @@ jobs:
   fmt:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
     - uses: dtolnay/rust-toolchain@stable
       with:
         components: rustfmt
@@ -45,7 +45,7 @@ jobs:
           run: cargo check --locked --bins --features "compare auth-bin"
         - name: ceremony on a snarkjs ptau
           run: |
-            cargo test --locked --features auth-bin --lib ptau
+            cargo test --locked --features auth-bin --lib -- ptau ceremony
             cargo build --locked --features auth-bin --bin ceremony
             cd "$RUNNER_TEMP"
             ceremony="$GITHUB_WORKSPACE/UniGroth/target/debug/ceremony"
@@ -61,6 +61,8 @@ jobs:
             "$ceremony" verify-beacon 2.bin 3.bin 0123456789abcdef 1024
             "$ceremony" export pot1.ptau 3.bin keys
             test -s keys/pk.bin && test -s keys/vk.bin
+        - name: package for crates.io
+          run: cargo package --locked
         - name: check no_std
           run: cargo check --locked --lib --no-default-features
         - name: check wasm
@@ -75,15 +77,15 @@ jobs:
     env:
       UNIGROTH_EVM_FIXTURE_DIR: tests/evm/fixture
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
     - uses: dtolnay/rust-toolchain@stable
       with:
         components: clippy
         targets: wasm32-unknown-unknown
-    - uses: actions/setup-node@v4
+    - uses: actions/setup-node@v7
       with:
         node-version: 22
-    - uses: actions/cache@v4
+    - uses: actions/cache@v6
       with:
         path: |
           ~/.cargo/registry/index/
@@ -97,7 +99,7 @@ jobs:
   fresh_consumer:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
     - uses: dtolnay/rust-toolchain@stable
     - name: Build and run a new project that depends on unigroth
       run: |
@@ -121,8 +123,8 @@ jobs:
   js_tests:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
-    - uses: actions/setup-node@v4
+    - uses: actions/checkout@v7
+    - uses: actions/setup-node@v7
       with:
         node-version: 22
     - name: Run JS reference tests
