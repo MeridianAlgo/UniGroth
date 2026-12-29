@@ -216,7 +216,6 @@ UniGroth/                 Rust workspace
 src/ test/                JavaScript reference implementation and tests
 phrase.circom verifier.sol  Circom / snarkjs demo circuit and verifier
 site/                     demo site
-ISSUES.md                 known issues, by severity
 ```
 
 ## CI
