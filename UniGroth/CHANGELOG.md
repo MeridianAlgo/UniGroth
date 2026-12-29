@@ -1,6 +1,8 @@
 # CHANGELOG
 
-## Unreleased
+## UniGroth v0.11.0 (December 2026) — sound FRI and folding, ceremony for any circuit
+
+Breaking changes are marked **(breaking)**. Proving keys, verifying keys, proofs, auth commitments and ceremony files from v0.10.0 still work.
 
 - **Prover does 6 FFTs instead of 7** for the quotient polynomial. Keys and proofs are unchanged.
 - **Ceremony for any circuit** — new `ceremony` feature and `unigroth::ceremony::cli`. The `ceremony` binary is now that function applied to the auth circuit.

@@ -58,7 +58,7 @@ cargo test --workspace
 ```toml
 [dependencies]
 # Not on crates.io yet.
-unigroth = { git = "https://github.com/MeridianAlgo/UniGroth.git", tag = "v0.10.0" }
+unigroth = { git = "https://github.com/MeridianAlgo/UniGroth.git", tag = "v0.11.0" }
 ```
 
 ```rust
@@ -178,6 +178,8 @@ These compile, are tested, and are useful for experiments. **Do not rely on them
 Nothing here is post-quantum: Groth16 relies on pairings, which a large quantum computer would break.
 
 ## Security
+
+v0.11.0 rewrites the experimental FRI and folding verifiers. The old FRI verifier accepted any committed data, and the old folding check could be passed with a false witness. It also removes four stub modules and tests Poseidon against published vectors. Keys, proofs and commitments from v0.10.0 still work.
 
 v0.10.0 fixes two panics on malformed ceremony files, makes `mimc_hash` one-way when both inputs are free, removes five stub modules (one produced forgeable proofs), and adds fuzzing and dependency audits in CI. Auth-circuit keys and commitments from v0.9.0 must be regenerated.
 
