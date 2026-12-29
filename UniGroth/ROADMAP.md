@@ -1,6 +1,6 @@
 # Roadmap
 
-UniGroth is a hardened Groth16 library. The order below is deliberate: installable first, audited second, new features last. Known defects are tracked in [ISSUES.md](../ISSUES.md).
+UniGroth is a hardened Groth16 library. The order below is deliberate: installable first, audited second, new features last. Known defects are tracked in [GitHub issues](https://github.com/MeridianAlgo/UniGroth/issues).
 
 1. **Installable.** Done in v0.10.0, except publishing to crates.io.
 2. **Smaller.** Keep only modules that do what they say.

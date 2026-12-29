@@ -55,9 +55,8 @@ impl<E: Pairing, QAP: R1CSToQAP> Groth16<E, QAP> {
     /// Prepare proof inputs for use with [`verify_proof_with_prepared_inputs`],
     /// wrt the prepared verification key `pvk` and instance public inputs.
     ///
-    /// Uses batch MSM (Pippenger) instead of n individual scalar multiplications —
-    /// roughly 2× faster for large public input vectors and reduces variable-time
-    /// scalar-mult side-channel exposure.
+    /// Uses Pippenger's MSM for long input vectors and individual scalar
+    /// multiplications for short ones, where Pippenger's setup costs more.
     pub fn prepare_inputs(
         pvk: &PreparedVerifyingKey<E>,
         public_inputs: &[E::ScalarField],

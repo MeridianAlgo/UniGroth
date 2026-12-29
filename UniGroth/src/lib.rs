@@ -136,10 +136,6 @@ pub mod serde_compat;
 
 // ─── Experimental (feature `experimental`; see crate docs) ───────────────────
 
-/// Experimental: runtime strategy selection heuristics.
-#[cfg(feature = "experimental")]
-pub mod adaptive;
-
 /// Experimental: FRI and IPA polynomial commitments. FRI does not check
 /// folding consistency, so it is not a low-degree test.
 #[cfg(feature = "experimental")]

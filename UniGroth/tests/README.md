@@ -37,14 +37,13 @@ One test per major UniGroth subsystem:
 
 ### `groth16_comparison.rs` — Head-to-Head vs ark-groth16
 
-Systematic comparison demonstrating UniGroth's superiority:
+Runs the same circuits through both libraries and checks which features exist. It does not measure speed; see [benches](../benches/README.md).
 
 | Test | What It Proves |
 |------|---------------|
 | `compare_correctness_both_verify_same_circuit` | UniGroth produces valid proofs on the same circuit as ark-groth16 |
 | `compare_proof_size_unigroth_competitive` | UniGroth proof size stays within 192-256 bytes |
-| `compare_optimizations_unigroth_superior` | Optimization layer measurably faster than vanilla Groth16 |
-| `compare_security_unigroth_strictly_superior` | SE, Subversion ZK, PoK all absent from ark-groth16 |
+| `compare_security_checks` | Point checks on in-memory proofs; neither library is simulation-extractable |
 | `compare_universal_setup_unigroth_exclusive` | Universal setup unavailable in ark-groth16 |
 | `compare_folding_ivc_unigroth_exclusive` | Folding/IVC unavailable in ark-groth16 |
 | `compare_aggregation_unigroth_exclusive` | Proof aggregation unavailable in ark-groth16 |
