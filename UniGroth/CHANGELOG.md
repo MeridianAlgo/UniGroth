@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Prover does 6 FFTs instead of 7** for the quotient polynomial. Keys and proofs are unchanged.
 - **Ceremony for any circuit** — new `ceremony` feature and `unigroth::ceremony::cli`. The `ceremony` binary is now that function applied to the auth circuit.
 - **Poseidon checked against published vectors** for BN254 and BLS12-381. The hash is unchanged. The docs wrongly said the constants differ from circomlib's; only the state layout does.
 - **FRI rewritten (soundness, breaking)** — `fri_verify` accepted any committed word, because the fold step was not the FRI map and was never checked. It now rejects words that are far from low degree. `FriProof` has a new format, `fri_prove` loses its unused `rng`, and the query count doubles to match the proven bound.

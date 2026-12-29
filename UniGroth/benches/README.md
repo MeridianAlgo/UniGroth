@@ -10,11 +10,9 @@ Measures FFT throughput at domain sizes 2^12, 2^14, 2^16, 2^18 on BLS12-381.
 
 | Path | FFTs | Description |
 |------|------|-------------|
-| Standard | 6 | iFFT(a) + iFFT(b) + iFFT(c) + cosetFFT(a) + cosetFFT(b) + cosetFFT(c) |
-| UniGroth 5-FFT | 5 | Dynark coset trick — eliminates one iFFT via polynomial identity |
-| UniGroth 4-FFT | 4 | True coset evaluation — further eliminates iFFT(c) entirely |
-
-Fewer FFTs does not mean faster: the 4- and 5-FFT paths work on a domain twice as large, and the prover does not use them.
+| 2n coset | 7 | Quotient on a coset of size 2n, three FFTs at size n and four at 2n |
+| n coset | 7 | The textbook method, as in ark-groth16 |
+| n coset | 6 | C stays in coefficient form. This is what the prover uses |
 
 ### §2 — `h_query_scalars` Optimization
 

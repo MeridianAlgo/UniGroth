@@ -357,7 +357,7 @@ fn compare_feature_matrix_summary() {
     println!("║  Lookup Tables                 │ ✗           │ ✓ range + XOR    ║");
     println!("║  Folding (relaxed R1CS)        │ ✗           │ experimental     ║");
     println!("║  Batch verify (1 final exp)    │ ✗           │ ✓ O(N) size      ║");
-    println!("║  QAP FFTs                      │ 7           │ 7 (same)         ║");
+    println!("║  QAP FFTs                      │ 7           │ 6                ║");
     println!("║  CSR Sparse QAP                │ ✗           │ ✓                ║");
     println!("║  Parallel MSM (rayon)          │ ✗           │ ✓ Pippenger      ║");
     println!("║  Coset Domain Cache            │ ✗           │ ✓               ║");
