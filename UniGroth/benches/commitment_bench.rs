@@ -33,7 +33,7 @@ fn bench_fri() {
         let cfg = FriConfig::new(128, 4);
         // Degree below n/4, evaluated on n points.
         let coeffs: Vec<Fr> = (0..n / 4).map(|_| Fr::rand(&mut rng)).collect();
-        let evals = Radix2EvaluationDomain::new(n).unwrap().fft(&coeffs);
+        let evals = Radix2EvaluationDomain::<Fr>::new(n).unwrap().fft(&coeffs);
 
         // Commit
         let t_commit = Instant::now();

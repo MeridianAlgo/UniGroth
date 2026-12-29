@@ -6,7 +6,7 @@
 
 use ark_bn254::{Bn254, Fr, G1Projective};
 use ark_ec::CurveGroup;
-use ark_ff::{Field, One, UniformRand, Zero};
+use ark_ff::{Field, UniformRand, Zero};
 use ark_poly::EvaluationDomain;
 use ark_std::rand::SeedableRng;
 use unigroth as ug;

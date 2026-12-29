@@ -21,7 +21,7 @@
 //! let cfg  = FriConfig::new(128, 4);
 //! // Degree below 4, evaluated on 16 points (blowup 4).
 //! let coeffs: Vec<Fr> = (0..4).map(|_| Fr::rand(&mut rng)).collect();
-//! let evals = Radix2EvaluationDomain::new(16).unwrap().fft(&coeffs);
+//! let evals = Radix2EvaluationDomain::<Fr>::new(16).unwrap().fft(&coeffs);
 //! let comm  = fri_commit(&evals, &cfg);
 //! let proof = fri_prove(&evals, &cfg);
 //! assert!(fri_verify(&comm, &proof, &cfg));
@@ -757,7 +757,7 @@ mod tests {
     fn fri_word(coeffs: usize, n: usize) -> Vec<Fr> {
         let mut rng = test_rng();
         let coeffs: Vec<Fr> = (0..coeffs).map(|_| Fr::rand(&mut rng)).collect();
-        Radix2EvaluationDomain::new(n).unwrap().fft(&coeffs)
+        Radix2EvaluationDomain::<Fr>::new(n).unwrap().fft(&coeffs)
     }
 
     fn fri_accepts(evals: &[Fr], config: &FriConfig) -> bool {
