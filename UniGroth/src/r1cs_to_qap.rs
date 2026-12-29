@@ -1,6 +1,6 @@
 use ark_ff::PrimeField;
 use ark_poly::EvaluationDomain;
-use ark_std::{cfg_iter, cfg_iter_mut, vec};
+use ark_std::{cfg_iter_mut, vec};
 
 use crate::Vec;
 use ark_relations::gr1cs::{
@@ -69,77 +69,52 @@ fn serial_evaluate_constraint<F: PrimeField>(terms: &[(F, usize)], assignment: &
     sum
 }
 
-/// Standard 7-FFT h polynomial computation (libsnark-compatible).
+/// Coefficients of the quotient `H = (A*B - C) / Z_H`, from the evaluations of
+/// A, B and C on the domain. Uses 6 FFTs of the domain size n.
 ///
-/// This is the classic libsnark / arkworks quotient computation, done entirely
-/// on the size-n coset. The quotient `H = (A*B - C) / Z_H` has degree n-2, so n
-/// coset evaluations determine it exactly -- there is no need to expand to a 2n
-/// domain. Evaluating A, B, C pointwise on the coset and dividing avoids forming
-/// the degree-2n product polynomial, so n points never alias.
-///
-/// **Key identity**: on the coset g*omega^i, `Z_H(x) = x^n - 1 = g^n - 1`, a
-/// single constant, so one field inversion covers all n divisions.
-/// Total: 7 FFTs on the n-domain + 1 field inversion.
-fn witness_h_standard<F: PrimeField, D: EvaluationDomain<F>>(
+/// H has degree n-2, so its values on a coset `g*omega^i` of size n determine
+/// it, and `Z_H = g^n - 1` is constant there. The textbook method takes A, B
+/// and C to the coset, combines them, and comes back, which is 7 FFTs. The way
+/// back is linear, so C's trip to the coset and back cancels out: its
+/// coefficients can be subtracted at the end instead.
+fn quotient_coefficients<F: PrimeField, D: EvaluationDomain<F>>(
     domain: &D,
     mut a: Vec<F>,
     mut b: Vec<F>,
     mut c: Vec<F>,
 ) -> R1CSResult<Vec<F>> {
-    let domain_size = domain.size();
+    let coset = domain
+        .get_coset(F::GENERATOR)
+        .ok_or(SynthesisError::PolynomialDegreeTooLarge)?;
+    let to_coset = |evals: &mut Vec<F>| {
+        domain.ifft_in_place(evals);
+        coset.fft_in_place(evals);
+    };
 
-    // 3 iFFTs on n-domain: eval form -> coefficient form
     #[cfg(feature = "parallel")]
     rayon::join(
-        || {
-            rayon::join(
-                || domain.ifft_in_place(&mut a),
-                || domain.ifft_in_place(&mut b),
-            )
-        },
+        || rayon::join(|| to_coset(&mut a), || to_coset(&mut b)),
         || domain.ifft_in_place(&mut c),
     );
     #[cfg(not(feature = "parallel"))]
     {
-        domain.ifft_in_place(&mut a);
-        domain.ifft_in_place(&mut b);
+        to_coset(&mut a);
+        to_coset(&mut b);
         domain.ifft_in_place(&mut c);
     }
 
-    // Coset of the same n-domain. No 2n expansion: see the doc comment above.
-    let coset = domain
-        .get_coset(F::GENERATOR)
-        .ok_or(SynthesisError::PolynomialDegreeTooLarge)?;
+    cfg_iter_mut!(a).zip(b).for_each(|(a, b)| *a *= b);
+    coset.ifft_in_place(&mut a);
 
-    // 3 coset FFTs on n-domain: coefficient form -> coset evals
-    #[cfg(feature = "parallel")]
-    rayon::join(
-        || rayon::join(|| coset.fft_in_place(&mut a), || coset.fft_in_place(&mut b)),
-        || coset.fft_in_place(&mut c),
-    );
-    #[cfg(not(feature = "parallel"))]
-    {
-        coset.fft_in_place(&mut a);
-        coset.fft_in_place(&mut b);
-        coset.fft_in_place(&mut c);
-    }
-
-    // Z_H(g*omega^i) = g^n - 1 on the whole coset: one inversion covers all n.
-    let g_n = F::GENERATOR.pow([domain_size as u64]);
-    let z_inv = (g_n - F::one())
+    let z_inv = domain
+        .evaluate_vanishing_polynomial(F::GENERATOR)
         .inverse()
-        .ok_or(SynthesisError::AssignmentMissing)?;
-
-    let mut h: Vec<F> = cfg_iter!(a)
-        .zip(cfg_iter!(b))
-        .zip(cfg_iter!(c))
-        .map(|((a_i, b_i), c_i)| (*a_i * b_i - c_i) * z_inv)
-        .collect();
-
-    // 1 inverse coset FFT on n-domain: coset evals -> coefficient form
-    coset.ifft_in_place(&mut h);
-    h.truncate(domain_size - 1);
-    Ok(h)
+        .ok_or(SynthesisError::PolynomialDegreeTooLarge)?;
+    cfg_iter_mut!(a)
+        .zip(c)
+        .for_each(|(h, c)| *h = (*h - c) * z_inv);
+    a.truncate(domain.size() - 1);
+    Ok(a)
 }
 
 /// Computes instance and witness reductions from R1CS to
@@ -259,8 +234,6 @@ impl R1CSToQAP for LibsnarkReduction {
         let domain_size = domain.size();
         let zero = F::zero();
 
-        // Standard n-coset quotient (7 FFTs of size n). The Dynark poly-mul
-        // variants in `optimizations` need 2n-sized FFTs and measured slower.
         let mut a = vec![zero; domain_size];
         let mut b = vec![zero; domain_size];
         let mut c = vec![zero; domain_size];
@@ -280,7 +253,7 @@ impl R1CSToQAP for LibsnarkReduction {
         a[num_constraints..num_constraints + num_inputs]
             .clone_from_slice(&full_assignment[..num_inputs]);
 
-        witness_h_standard::<F, D>(&domain, a, b, c)
+        quotient_coefficients::<F, D>(&domain, a, b, c)
     }
 
     fn h_query_scalars<F: PrimeField, D: EvaluationDomain<F>>(
@@ -297,5 +270,40 @@ impl R1CSToQAP for LibsnarkReduction {
             acc *= t;
         }
         Ok(scalars)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ark_bn254::Fr;
+    use ark_ff::{FftField, Field, UniformRand};
+    use ark_poly::GeneralEvaluationDomain;
+
+    /// The textbook 7-FFT method, on inputs that need not satisfy `A*B = C`.
+    #[test]
+    fn quotient_matches_textbook_method() {
+        let mut rng = ark_std::test_rng();
+        for n in [1usize, 2, 8, 64, 2048] {
+            let domain = GeneralEvaluationDomain::<Fr>::new(n).unwrap();
+            let coset = domain.get_coset(Fr::GENERATOR).unwrap();
+            let mut random = || (0..n).map(|_| Fr::rand(&mut rng)).collect::<Vec<_>>();
+            let (a, b, c) = (random(), random(), random());
+
+            let on_coset = |evals: &Vec<Fr>| coset.fft(&domain.ifft(evals));
+            let z_inv = (Fr::GENERATOR.pow([n as u64]) - Fr::from(1u64))
+                .inverse()
+                .unwrap();
+            let h: Vec<Fr> = on_coset(&a)
+                .iter()
+                .zip(on_coset(&b))
+                .zip(on_coset(&c))
+                .map(|((a, b), c)| (*a * b - c) * z_inv)
+                .collect();
+            let mut expected = coset.ifft(&h);
+            expected.truncate(n - 1);
+
+            assert_eq!(quotient_coefficients(&domain, a, b, c).unwrap(), expected);
+        }
     }
 }

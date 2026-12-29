@@ -1,7 +1,7 @@
 // UniGroth Comprehensive Benchmark Suite
 //
 // Benchmarks all key optimizations with real crypto operations:
-//   1. 4-FFT vs 6-FFT witness computation
+//   1. quotient FFTs: 2n coset vs n coset, 7 vs 6 FFTs
 //   2. h_query_scalars O(n) vs O(n log n) (iterative acc vs pow)
 //   3. Parallel MSM scaling across thread counts
 //   4. End-to-end proving: UniGroth vs arkworks Groth16
@@ -73,15 +73,16 @@ fn speedup_str(baseline_us: f64, optimized_us: f64) -> String {
     }
 }
 
-// ─── Benchmark 1: 4-FFT vs 6-FFT ────────────────────────────────────────────
+// ─── Benchmark 1: Quotient FFTs ────────────────────────────────────────────
 
 fn bench_fft_comparison() {
-    println!("\n  § 1  QUOTIENT FFTs: 2n coset (old) vs n coset (new)");
+    println!("\n  § 1  QUOTIENT FFTs: 2n coset vs n coset");
     sep();
     println!("  Both compute the same h(X) coefficients. The quotient has degree");
     println!("  n-2, so n coset points determine it: the 2n expansion is unneeded.");
     println!("  Old: 3 iFFT(n) + 3 cosetFFT(2n) + 1 icosetFFT(2n).");
-    println!("  New: 3 iFFT(n) + 3 cosetFFT(n) + 1 icosetFFT(n).");
+    println!("  7 FFTs: 3 iFFT(n) + 3 cosetFFT(n) + 1 icosetFFT(n).");
+    println!("  6 FFTs: the same without cosetFFT(c), which cancels out (used by the prover).");
     println!();
 
     let mut rng = ark_std::rand::rngs::StdRng::seed_from_u64(42u64);
@@ -141,7 +142,7 @@ fn bench_fft_comparison() {
         }
         let old_us = start.elapsed().as_micros() as f64 / iters as f64;
 
-        // New path: product FFTs on the n coset, identical h coefficients out.
+        // Product FFTs on the n coset, identical h coefficients out.
         let start = Instant::now();
         for _ in 0..iters {
             let mut a = a_evals.clone();
@@ -168,12 +169,41 @@ fn bench_fft_comparison() {
         }
         let new_us = start.elapsed().as_micros() as f64 / iters as f64;
 
+        // As above, but subtract C as coefficients instead of on the coset.
+        let start = Instant::now();
+        for _ in 0..iters {
+            let mut a = a_evals.clone();
+            let mut b = b_evals.clone();
+            let mut c = c_evals.clone();
+            domain.ifft_in_place(&mut a);
+            domain.ifft_in_place(&mut b);
+            domain.ifft_in_place(&mut c);
+            let coset = domain.get_coset(BlsFr::GENERATOR).unwrap();
+            coset.fft_in_place(&mut a);
+            coset.fft_in_place(&mut b);
+            a.iter_mut().zip(&b).for_each(|(ai, bi)| *ai *= bi);
+            coset.ifft_in_place(&mut a);
+            let g_n = BlsFr::GENERATOR.pow([domain_size as u64]);
+            let z_inv = (g_n - one).inverse().unwrap();
+            a.iter_mut()
+                .zip(&c)
+                .for_each(|(hi, ci)| *hi = (*hi - ci) * z_inv);
+            a.truncate(domain_size - 1);
+            black_box(a);
+        }
+        let six_us = start.elapsed().as_micros() as f64 / iters as f64;
+
         println!("  n=2^{log_n} ({domain_size} constraints, {iters} iterations):");
-        println!("    2n coset (old) : {:>10.0} µs", old_us);
+        println!("    2n coset       : {:>10.0} µs", old_us);
         println!(
-            "    n coset  (new) : {:>10.0} µs  ← {}",
+            "    n, 7 FFTs      : {:>10.0} µs  ← {}",
             new_us,
             speedup_str(old_us, new_us)
+        );
+        println!(
+            "    n, 6 FFTs      : {:>10.0} µs  ← {} than 7 FFTs",
+            six_us,
+            speedup_str(new_us, six_us)
         );
     }
     println!();
